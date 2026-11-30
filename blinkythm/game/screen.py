@@ -7,7 +7,6 @@ from . import gfx as G
 from . import theme as T
 from .widgets import layout_row, BUTTON_H
 
-DOUBLE_BLINK_GUARD = 0.8      # ignore double blinks right after a screen opens (they belong to the last one)
 FOOTER_Y = G.BASE_H - T.MARGIN - BUTTON_H
 
 
@@ -17,7 +16,6 @@ def fmt_minutes(sec):
 
 
 class Screen:
-    accepts_double_blink = False
     music = None            # background music role while this screen is shown (None = silence)
 
     def __init__(self, ctx):
@@ -83,11 +81,6 @@ class Screen:
 
     def blink(self, onset):
         pass
-
-    def double_blink(self):
-        if (self.accepts_double_blink and self.buttons
-                and time.perf_counter() - self.t_enter > DOUBLE_BLINK_GUARD):
-            self.press(0)
 
     # drawing
     def draw(self, s, now):

@@ -15,7 +15,6 @@ STAMP_AT = 0.45
 
 
 class ResultScreen(Screen):
-    accepts_double_blink = True
 
     def __init__(self, ctx, played):
         super().__init__(ctx)

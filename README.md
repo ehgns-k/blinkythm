@@ -2,7 +2,7 @@
 
 Blinkythm watches how often you blink through your webcam. When you have been at the screen for a long time and your blink rate drops, it offers a short rhythm game that you play by blinking. Windows only.
 
-There are three minigames (about 35 seconds each) and a medley that plays all three. Blinking is the only input.
+There are three call-and-response minigames (40 to 47 seconds each) and a medley that plays all three. In a game, blinking is the only input; menus use the keyboard or mouse only.
 
 License: [MIT](LICENSE). The exe is not code-signed, so Windows SmartScreen may warn on first run; choose "More info" and "Run anyway".
 
@@ -18,7 +18,7 @@ License: [MIT](LICENSE). The exe is not code-signed, so Windows SmartScreen may 
 
 `tools/get_model.py` downloads MediaPipe's Face Landmarker model (about 3.7 MB) into `assets/models/`. Blinks are detected much more reliably with it. Without it the app falls back to eye landmarks. The release build includes the model.
 
-On first run, four setup screens check the camera, calibrate your eyes, measure input delay and set a few options. After that the app lives in the tray. `Blinkythm.bat` starts it without a console window.
+On first run, four setup steps check the camera, calibrate your eyes, measure your rhythm timing and set a few options. If a calibration is missing on a later start (for example after an update), Blinkythm runs just that step. After that the app lives in the tray. Only one copy runs at a time: starting it again brings the open window to the front. `Blinkythm.bat` starts it without a console window.
 
 Test options:
 
@@ -34,21 +34,25 @@ Test options:
 | Casual | Nothing to learn first | One button to play; you cannot fail out; a miss never stops the song |
 | Short | Under 40 seconds a game | Play starts after a 4-beat count-in; the medley is opt-in |
 | Gentle | No scolding | Stamps read Superb, Nice, Good and Rested; blinks off the beat cost nothing |
-| Hands-free | Eyes are enough | Blink twice to press the main button on home, game select and results; your eye state is shown in the corner |
+| Clear | Never a guess about what to do | Every game states its rule on a card before it starts; the guide strip marks when to listen and when it is your turn; calibrations have their own Settings tab and a home screen button |
+| Safe input | A stray blink never presses anything | Blinks count only inside a game; menus use keys and the mouse; quitting and leaving a game need Esc twice |
 
 ## Minigames
 
-| Game | Type | What you do | Length |
-|---|---|---|---|
-| Lighthouse | Copy | The lighthouse flashes a rhythm over one bar. Blink it back in the next bar. 6 rounds. | 35 s |
-| Owl Choir | Continue | Two owls hoot with a gap between them. Wait the same gap and blink. Gaps are 1, 1/2, 1 1/2 and 2 beats. | 44 s |
-| Blink Studio | 2 beats later | A customer rings the desk bell. Blink exactly 2 beats later to take the photo. Bells can overlap or fall between beats. | 39 s |
-| Medley | All | The three games in a row with a 3.5 s break between them. | 2 min |
+Every game is call and response. A call is two or more sounds with a rhythm; you answer after it has ended. Each game has one rule that tells you where the answer goes.
 
-- The home screen suggests the game after the one you played last. Enter, or a double blink, starts it.
-- Each game opens with a 4-beat count-in on the song's first downbeat. The song, the count-in and all cues are mixed into one buffer before playback, so a slow frame cannot shift the beat. Each game's tempo is the measured tempo of its song: Lighthouse 92, Owl Choir 80, Blink Studio 96 BPM.
-- The guide strip at the bottom shows 8 beats at a time. The top row shows cues you have heard, the bottom row where to blink. A blink spot appears only after its cue has played. The guide can be turned off in Settings.
-- The result screen shows accuracy in a ring, a stamp, grade counts, accuracy per section (per game in the medley) and a line on your strongest and weakest section. If your timing leans to one side it offers to adjust the offset. Best scores are saved per game.
+| Game | Rule | Call | Your answer | Length |
+|---|---|---|---|---|
+| Lighthouse | Echo the call | One bar of foghorns: low horns, then a high horn to end the call ("dun dun dan") | The same rhythm in the next bar. Your lamp answers with a bell of the matching pitch. 7 rounds. | 40 s |
+| Owl Choir | Next in line | Two owls hoot a rising pair (C, E) | The third note (G) after the same gap. Gaps are 1, 1 1/2 and 2 beats. 12 phrases. | 47 s |
+| Blink Studio | Fill the gaps | One bar of drums with a bell wherever the model poses | The next bar plays the drums again without the bells. Take a photo in each gap. 8 rounds. | 44 s |
+| Medley | All three | | The three games in a row, with the next game's rule shown for 5 s in between. | 2.5 min |
+
+- A card with the game's rule appears before it starts. It starts by itself after 5 seconds; Enter starts it at once.
+- Each game opens with a 4-beat count-in on the song's first downbeat, with the rule shown under the count. The song, the count-in and all cues are mixed into one buffer before playback, so a slow frame cannot shift the beat. Each game's tempo is the measured tempo of its song: Lighthouse 92, Owl Choir 80, Blink Studio 96 BPM.
+- The top bar says "Listen" or "Your turn". The guide strip at the bottom shows 8 beats at a time (one call and its answer in Lighthouse and Blink Studio) with your turns shaded. The top row shows the cues you have heard: small dots for low horns and owls, larger dots for the high horn, ticks for drums. The bottom row shows where to blink, but only after the matching cue has played. The guide can be turned off in Settings > Game.
+- No call ever sounds during your answer (covered by the tests).
+- The result screen shows accuracy in a ring, a stamp, grade counts, accuracy per section (per game in the medley) and a line on your strongest and weakest section. If your timing leans to one side it offers to adjust the input delay. Best scores are saved per game.
 - Every detected blink makes a small ripple on your character, on the beat or not, so you can see the camera caught it. The eye icon in the top bar also turns green for a moment on every blink, on every screen.
 
 ## Windows
@@ -57,31 +61,34 @@ Everything is drawn with pygame-ce in one style: the main window, the setup scre
 
 The look is calm and light. Green is the only accent and means "fine" or "go"; amber appears only when your eyes need a break. Each screen has one main action (a filled green button) and at most a few quiet text buttons. The colours are in `blinkythm/game/theme.py`.
 
-The main window draws on a 384x216 pixel screen and scales it by the largest whole number that fits. The first size is the largest multiple that fits in 80% of the monitor: 4x (1536x864) on 1920x1080 and 8x (3072x1728) on 3840x2160. Resizing rescales it, with the background colour filling the rest. F11 toggles fullscreen. Text uses the Galmuri bitmap font, so letters sit on the same pixel grid as the art. Closing the window hides it to the tray; Exit is in the tray menu and at the bottom of Settings.
+The main window draws on a 384x216 pixel screen and scales it by the largest whole number that fits. The first size is the largest multiple that fits in 80% of the monitor: 4x (1536x864) on 1920x1080 and 8x (3072x1728) on 3840x2160. Resizing rescales it, with the background colour filling the rest. F11 toggles fullscreen. Text uses the Galmuri bitmap font, so letters sit on the same pixel grid as the art. Closing the window hides it to the tray. To quit, press Esc twice on the home screen, use Settings > System > Quit, or Exit in the tray menu.
 
 Flow: reminder, home, (game select), play, result, 20 s rest, then home. When the game was opened from the reminder, the window goes back to the tray after the rest.
 
 | Screen | Keys |
 |---|---|
-| Home | Enter play today's game, G games, S settings, Esc hide to tray |
+| Home | Enter play today's game, G games, C calibrate, S settings, Esc twice quit |
 | Game select | Left/Right choose, Enter play, M medley, Esc back |
-| Play | Esc stop |
+| Rule card | Enter start now, Esc back |
+| Play | Esc twice leave the game |
 | Result | Enter rest your eyes, R again, G games, A apply the suggested offset |
 | Rest | Esc skip (not counted as a rest) |
-| Settings | Up/Down choose, Left/Right change (hold to repeat), Enter toggle or open, Esc back |
-| Setup | Enter next or start, Esc back; Left/Right change the camera, and the sensitivity after the eye calibration; R redoes the eye calibration or resets the timing |
+| Settings | Tab / Shift+Tab or 1 to 5 change the tab, Up/Down choose, Left/Right change (hold to repeat), Enter toggle or open, Esc back |
+| Setup | Enter next or start, Esc back, R redo |
 
-Buttons, game cards and settings rows also work with the mouse; right-click or the left half of a value lowers it. A double blink right after a screen opens is ignored, so the blinks that started a screen cannot also press its first button. The reminder is a small borderless window in the corner of the screen. It does not take keyboard focus and only reacts to the mouse.
+Buttons, tabs, game cards and settings rows also work with the mouse; right-click or the left half of a value lowers it. The mouse wheel scrolls a list and never moves its selection. When a key has to be pressed twice, a short message at the top says so; it goes away after 2 seconds. The reminder is a small borderless window in the corner of the screen. It does not take keyboard focus and only reacts to the mouse.
+
+Settings has five tabs: Calibration, Reminders, Camera, Game and System. The Calibration tab shows both calibrations as cards with their state (the date of the eye calibration, the measured input delay) and a button to run each one. Settings opens on this tab while a calibration is missing, and the home screen shows what is missing with a "Press C to calibrate" note.
 
 The app runs a single loop: 60 fps while a window is visible, 15 fps while it waits in the tray.
 
-## Timing calibration
+## Rhythm timing calibration
 
-The timing screen works like the calibration in many rhythm games: a metronome keeps ticking at 60 BPM, one tick per second, and you blink along for as long as you like. The metronome is a one-bar sound looped by the mixer, so it never stops on its own.
+The timing screen follows the calibration in A Dance of Fire and Ice. A short groove loops (80 BPM, kick drum on every beat, made by `tools/make_assets.py`), and you blink on every beat for as long as you like. It is exactly four bars long and looped by the mixer, so it never stops or drifts.
 
-A dot circles a ring once per beat and passes the notch at the top on the tick. Each blink leaves a mark on the ring where it landed; older marks fade. The arrow outside the ring points at the offset that would be applied right now and moves as new blinks come in, with its value next to it. It is orange while the value is still unsteady and yellow once it can be used. A dim notch shows the offset currently saved, so you can see how far the new one moves it.
+Nothing on the screen moves with the beat, so you follow the music with your ears, which is what the games need. The large number in the middle is the input delay that Save would store right now; it eases to each new value. Each detected blink sends a ripple out from the number, so you always see that a blink was caught. Below it, eight dots fill as steady blinks come in, and a line shows your recent blinks spread around your own average (earlier to the left, later to the right). There is no "correct" mark.
 
-The offset is the median of the last 16 blinks, ignoring blinks more than 150 ms from that median. It can be used once 8 blinks agree within a spread of 90 ms. R starts over. You can measure again at any time from Settings.
+The value is the median of the last 16 blinks, ignoring blinks more than 150 ms from that median. It can be saved once 8 blinks agree within a spread of 75 ms and at least three quarters of the recent blinks are among them. R starts over. You can measure again at any time from Settings > Calibration.
 
 ## When the prompt appears
 
@@ -100,14 +107,14 @@ Eye openness comes from MediaPipe Face Landmarker's eyeBlinkLeft and eyeBlinkRig
 
 ### Eye calibration
 
-Eyes differ, so Blinkythm measures yours once instead of guessing. The "Your eyes" step in setup:
+Eyes differ, so Blinkythm measures yours once instead of guessing. Each change in the steps below is announced by a sound, because your eyes are closed for part of it.
 
-1. **Open:** "Keep your eyes open and relaxed." For 3 seconds you look at a dot as you normally look at the screen.
-2. **Closed:** a click tells you to close your eyes, and a chime after 3 seconds tells you to open them. The first 0.8 seconds after the click are skipped while you close them.
-3. The open and closed levels are the medians of the two recordings. If closed is not at least 30% below open, or your face was not visible long enough, the screen says why and asks you to try again.
-4. **Check:** you blink a few times and watch the counter and the live graph. If blinks are missed, change the sensitivity right there. Save keeps the result.
+1. **Open (4 s):** you look at a dot near the bottom of the screen, eyes open and relaxed. A ring around the dot fills up, and soft ticks count down the last three seconds. The clock pauses while your face is out of view. The dot is low on purpose: eyes look narrowest when you look down, so an open level measured there holds for the whole screen.
+2. **Closed (3 s):** a falling tone tells you to close your eyes and the screen turns dark. A rising chime tells you to open them. The first 0.8 seconds are skipped while you close them.
+3. The open and closed levels are the medians of the two recordings. If closed is not at least 30% below open, or your face was not visible long enough, the screen says why and offers to try again.
+4. **Check:** blink 5 times at your usual pace. Each detected blink fills a circle and plays a soft blip, and a bar shows your eye openness live against the point where a blink starts. After 5 blinks the calibration is saved. If blinks are missed for 10 seconds, the sensitivity appears on the same screen, and Enter saves anyway.
 
-The levels are saved in `eye_calibration.json` next to the settings (`%APPDATA%\Blinkythm` on Windows) and used on every start until you calibrate again: Settings > Calibrate my eyes. They are stored per signal source, because blink scores and landmarks use different scales. Without a calibration for the current source, the home screen says "Eyes not calibrated" and C opens the calibration.
+The levels are saved in `eye_calibration.json` next to the settings (`%APPDATA%\Blinkythm` on Windows) and used on every start until you calibrate again from Settings > Calibration. They are stored per signal source, because blink scores and landmarks use different scales.
 
 ### Detection
 
@@ -151,8 +158,9 @@ Video is used in memory to find eye landmarks and is never saved or sent. The ap
     blinkythm/audio.py         WAV loading, rendering a game's audio, playback (pygame-ce)
     blinkythm/tracker.py       webcam and MediaPipe, fake tracker for tests
     blinkythm/eyecal.py        eye calibration file (open and closed levels)
-    blinkythm/app.py           main loop, tray icon, reminder scheduling
-    blinkythm/game/window.py   main window: scaling, input, screen changes, show and hide
+    blinkythm/app.py           main loop, tray icon, reminder scheduling, which setup steps to run
+    blinkythm/single.py        one copy at a time: a second start shows the running window
+    blinkythm/game/window.py   main window: scaling, input, screen changes, messages, show and hide
     blinkythm/game/theme.py    colours and spacing
     blinkythm/game/gfx.py      pixel screen, fonts, sprites, cards, rings, bars, switches
     blinkythm/game/widgets.py  buttons and the list view used by Settings and setup
@@ -162,8 +170,8 @@ Video is used in memory to find eye landmarks and is never saved or sent. The ap
     blinkythm/game/play.py     playing a game, medley break
     blinkythm/game/result.py   result
     blinkythm/game/rest.py     20-second eye break
-    blinkythm/game/settings.py settings
-    blinkythm/game/setup.py    camera check, timing calibration, finish
+    blinkythm/game/settings.py settings, in five tabs
+    blinkythm/game/setup.py    camera check, eye and timing calibration, finish
     blinkythm/game/scenes.py   the three game scenes
     blinkythm/game/prompt.py   reminder popup
     blinkythm/winenv.py        work area, fullscreen detection, autostart
@@ -171,7 +179,7 @@ Video is used in memory to find eye landmarks and is never saved or sent. The ap
     assets/sounds/*.wav        effects and cues (44.1 kHz, 16-bit, mono)
     assets/music/              songs and jingles (OGG) and music.json, which says what plays where
     assets/fonts/              Galmuri bitmap fonts and their license (OFL.txt)
-    tools/make_assets.py       generates the PNG and WAV files: python tools/make_assets.py
+    tools/make_assets.py       generates the PNG and WAV files and the calibration loop: python tools/make_assets.py
     tools/import_music.py      measures, trims, levels and encodes the music: python tools/import_music.py SOURCE_DIR
     tools/make_icon.py         builds the exe icon
     tools/get_model.py         downloads the Face Landmarker model into assets/models/ (not committed)
@@ -181,7 +189,7 @@ Video is used in memory to find eye landmarks and is never saved or sent. The ap
 
 ## Assets
 
-Sprites and sound effects were made for this project by `tools/make_assets.py`. Sprites are drawn as character maps; effects are built from sine waves, noise and decay curves. The random seed is fixed, so running the script again gives the same files. To change an asset, edit the script, run it and commit the output.
+Sprites, sound effects and the timing calibration loop were made for this project by `tools/make_assets.py`. Sprites are drawn as character maps; effects are built from sine waves, noise and decay curves. The random seed is fixed, so running the script again gives the same files. To change an asset, edit the script, run it and commit the output.
 
 The fonts are the bitmap versions of Galmuri 2.40.3 by Lee Minseo (quiple): Galmuri9, 11, 11 Bold and 14. They are under the SIL Open Font License 1.1, taken from the npm package `galmuri`. The full license is in `assets/fonts/OFL.txt`.
 
@@ -201,8 +209,9 @@ All music is public domain (CC0). `assets/music/music.json` lists which piece pl
 | Result music by rank | `result_great`, `result_good`, `result_try` | Celebration, Ukulele Song, Slice of Life |
 | Result jingles by rank | `jingle_great`, `jingle_good`, `jingle_try` | victory, happy_ending, distant_flute |
 | Between medley games | `jingle_medley` | level_start |
+| Timing calibration | `calibration` | a 4-bar groove made by `tools/make_assets.py` (80 BPM) |
 
-The calibration screens play only their metronome and cues. The result screen plays the rank's jingle when the stamp lands, then loops the rank's music.
+The eye calibration plays only its cues. The result screen plays the rank's jingle when the stamp lands, then loops the rank's music.
 
 The source files are not in the repository. To change a piece, edit its `source` in `music.json` and run `python tools/import_music.py SOURCE_DIR`. This needs ffmpeg with libvorbis. For game songs the tool:
 
@@ -212,7 +221,7 @@ The source files are not in the repository. To change a piece, edit its `source`
 
 For every piece it evens out loudness and writes OGG (quality 5). Background tracks are cut to 90 seconds and faded out.
 
-A game song needs a steady tempo and no silent stretch inside the part the game uses. All three game songs drift less than 2 ms and line up within 8 ms of their charts. Owl Choir's chart has one bar fewer than before, so the slower song still fits in under 45 seconds.
+A game song needs a steady tempo and no silent stretch inside the part the game uses. All three game songs drift less than 2 ms and line up within 8 ms of their charts.
 
 ## Releases
 
@@ -238,8 +247,9 @@ The exe is built with PyInstaller (GPL 2.0 or later with an exception that allow
 ## Known limitations
 
 - The development machine has no webcam and no Windows. Detection was tested with synthetic EAR series (30 and 15 fps, device delay, noise), and the screens and flow on a Linux virtual display with keyboard input. On Windows, only the window size calculation for high-DPI monitors was tested.
-- Glasses glare, a tilted or turned head and dim light make the eye signal noisy and lower detection. The open-eye level adapts to the last 30 seconds.
-- Detection was tuned on synthetic signals: short, shallow and smoothed blinks at 30 and 15 fps. The eye calibration has been tested with the test tracker only; it still has to be tried with a real webcam.
+- Glasses glare, a tilted or turned head and dim light make the eye signal noisy and lower detection.
+- Detection was tuned on synthetic signals: short, shallow and smoothed blinks at 30 and 15 fps. The eye and timing calibrations have been tested with the test tracker only; they still have to be tried with a real webcam.
+- In 1.5.0, blinks were reported not to register on the timing calibration screen. The cause could not be reproduced here: blinks reach the calibrator in the headless tests. The new screen shows every detected blink, so a real failure will be visible.
 - The Face Landmarker model is downloaded from Google's MediaPipe model storage. Its license could not be confirmed from an official page during development. Check it before relying on it for distribution.
 - Bluetooth headphones add large, unstable delay. The timing screen will not accept a measurement until the spread is small.
 - The reminder uses an SDL setting so that showing it does not take keyboard focus. This could not be checked on Windows here.

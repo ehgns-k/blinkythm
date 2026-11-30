@@ -23,6 +23,7 @@ class Cue:
     beat: float            # position in beats from the start of the track
     sound: str             # file name in assets/sounds, without extension
     actor: str             # what moves in the scene
+    pitch: str = ""        # "lo" or "hi" where a call uses two pitches
     time: float = 0.0      # absolute time (perf_counter)
 
 
@@ -33,6 +34,7 @@ class Note:
     section: int = 0       # section index used for feedback
     reveal: float = 0.0    # beat after which the guide shows this note (hidden until its cue plays)
     actor: str = ""
+    sound: str = ""        # played when the note is hit
     time: float = 0.0
 
 
@@ -213,13 +215,14 @@ def suggest_offset_shift(summary, min_hits=10, min_shift=0.030):
 
 
 # --- calibration -------------------------------------------------------------
-# An open-ended loop: a metronome keeps ticking, the player blinks along for as long as they
-# like, and the offset is the running median of the most recent blinks.
-CAL_BPM = 60.0               # one blink per second is comfortable to keep up
+# An open-ended loop: a groove with a kick on every beat keeps playing, the player blinks along for as
+# long as they like, and the offset is the running median of the most recent blinks.
+CAL_ROLE = "calibration"     # music role of the loop (assets/music/music.json)
+CAL_BPM = 80.0               # one blink every 0.75 s is easy to keep up
 CAL_BEAT = 60.0 / CAL_BPM
 CAL_RECENT = 16              # blinks used for the running value
 CAL_MIN_HITS = 8             # blinks needed before the value can be used
-CAL_MAX_SPREAD = 0.09        # spread (s) above which the value is not trusted
+CAL_MAX_SPREAD = 0.075       # spread (s) above which the value is not trusted
 CAL_OUTLIER = 0.15           # blinks further than this from the median are ignored
 
 
@@ -263,4 +266,6 @@ class Calibrator:
             return None, None, len(good), False
         off = statistics.median(good)
         sd = statistics.pstdev(good)
-        return off, sd, len(good), len(good) >= CAL_MIN_HITS and sd <= CAL_MAX_SPREAD
+        recent = self.errors[-CAL_RECENT:]
+        steady = len(good) >= 0.75 * len(recent)          # most recent blinks agree, not a scatter
+        return off, sd, len(good), len(good) >= CAL_MIN_HITS and sd <= CAL_MAX_SPREAD and steady

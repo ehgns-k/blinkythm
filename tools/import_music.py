@@ -160,6 +160,8 @@ def main(argv):
     with open(MANIFEST, encoding="utf-8") as f:
         manifest = json.load(f)
     for role, info in manifest["roles"].items():
+        if info["kind"] == "loop":               # made by make_assets.py, not imported
+            continue
         y = load(os.path.join(src_dir, info["source"]))
         kind = info["kind"]
         if kind == "stage":
