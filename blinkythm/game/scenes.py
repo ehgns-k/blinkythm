@@ -55,13 +55,6 @@ class LighthouseScene(Scene):
     player_pos = (287, 125)
     STARS = G.stars(11, (0, SCENE_TOP, G.BASE_W, 86), 34)
 
-    def phase_text(self, beat):
-        from ..stages import COUNT_IN
-        rel = beat - COUNT_IN
-        if rel < 0:
-            return None
-        return "Watch the lighthouse" if rel % 8 < 4 else "Answer with the lamp"
-
     def draw(self, s, v):
         sea = 112
         pygame.draw.rect(s, (16, 28, 64), (0, SCENE_TOP, G.BASE_W, sea - SCENE_TOP))
@@ -75,11 +68,16 @@ class LighthouseScene(Scene):
                 pygame.draw.line(s, (44, 88, 150), (x + d, y), (x + d + 7, y))
         pygame.draw.polygon(s, (70, 74, 92), [(34, SCENE_BOT), (46, 152), (68, 146), (104, 148), (124, SCENE_BOT)])
         pygame.draw.polygon(s, (52, 56, 74), [(34, SCENE_BOT), (46, 152), (60, 160), (64, SCENE_BOT)])
-        lit = active(self.stage.cues, "lighthouse", v.now, 0.2)
+        flash = next((c for c in self.stage.cues if c.actor == "lighthouse" and 0 <= v.now - c.time < 0.22), None)
+        lit = flash is not None
         lamp = (80, 104)
         if lit:
+            hi = flash.pitch == "hi"            # the high horn ends the call: a wider, whiter beam
+            spread = 40 if hi else 28
             beam = pygame.Surface((G.BASE_W, G.BASE_H), pygame.SRCALPHA)
-            pygame.draw.polygon(beam, (*G.LAMP, 90), [(90, lamp[1] - 6), (90, lamp[1] + 6), (262, lamp[1] + 30), (262, lamp[1] - 26)])
+            col = (255, 244, 214, 120) if hi else (*G.LAMP, 90)
+            pygame.draw.polygon(beam, col, [(90, lamp[1] - 6), (90, lamp[1] + 6), (262, lamp[1] + spread),
+                                            (262, lamp[1] - spread + 4)])
             s.blit(beam, (0, 0))
         self.g.blit_sprite(s, "lighthouse_on" if lit else "lighthouse_off", (80, 154), 3)
         bob = round(1.5 * math.sin(v.beat * math.pi))
@@ -136,9 +134,20 @@ class OwlScene(Scene):
 
 
 class PhotoScene(Scene):
-    popup_pos = (318, 82)
+    """A photo studio. Drums keep the beat; on each bell the model strikes a pose. In the answer bar the
+    drums repeat without bells, and the camera (you) takes a photo where each pose was."""
+    popup_pos = (322, 80)
     player_pos = (322, 128)
     SHIRT = {"customer_1": (192, 48, 48), "customer_2": (48, 160, 64), "customer_3": (224, 192, 32)}
+
+    def _model(self, v):
+        """The model of the current round and whether they are posing right now."""
+        st = self.stage
+        rnd = max(0, int((v.beat - 4) // 8))
+        actor = "customer_%d" % (rnd % 3 + 1)
+        pose = any(c.actor.startswith("customer") and 0 <= v.now - c.time < 0.3 for c in st.cues)
+        hit = recent_hit(v, 0.3)
+        return actor, pose or hit is not None
 
     def draw(self, s, v):
         floor = 140
@@ -149,40 +158,48 @@ class PhotoScene(Scene):
         pygame.draw.line(s, (110, 74, 48), (0, floor), (G.BASE_W, floor))
         for x in range(0, G.BASE_W, 32):
             pygame.draw.line(s, (130, 90, 60), (x, floor + 1), (x - 10, SCENE_BOT))
-        # backdrop
-        pygame.draw.rect(s, (176, 202, 220), (140, 30, 112, floor - 30))
-        pygame.draw.line(s, (140, 166, 190), (140, 30), (251, 30))
-        pygame.draw.rect(s, (150, 176, 200), (138, 26, 116, 4))
-        # desk and bell
-        pygame.draw.rect(s, G.WOOD, (20, 116, 80, 5))
-        pygame.draw.rect(s, (96, 62, 38), (24, 121, 4, floor - 121))
-        pygame.draw.rect(s, (96, 62, 38), (92, 121, 4, floor - 121))
-        ring = any(0 <= v.now - q.time < 0.15 for q in self.stage.cues)
+        # backdrop with two studio lights
+        pygame.draw.rect(s, (176, 202, 220), (132, 28, 120, floor - 28))
+        pygame.draw.rect(s, (150, 176, 200), (130, 24, 124, 4))
+        for lx in (116, 268):
+            pygame.draw.line(s, (80, 80, 90), (lx, 50), (lx, floor))
+            pygame.draw.rect(s, (60, 60, 70), (lx - 6, 42, 12, 9))
+        # drum on the left: hops on every drum beat
+        hop = any(c.actor == "drum" and 0 <= v.now - c.time < 0.1 for c in self.stage.cues)
+        dy = -2 if hop else 0
+        pygame.draw.rect(s, (60, 60, 70), (40, 118, 3, floor - 118))
+        pygame.draw.rect(s, (60, 60, 70), (77, 118, 3, floor - 118))
+        pygame.draw.ellipse(s, (170, 40, 40), (36, 104 + dy, 48, 18))
+        pygame.draw.ellipse(s, (238, 232, 220), (36, 100 + dy, 48, 12))
+        pygame.draw.ellipse(s, (120, 30, 30), (36, 100 + dy, 48, 12), 1)
+        if hop:
+            for a in (-1, 1):
+                pygame.draw.line(s, (120, 90, 60), (60 + a * 26, 96), (60 + a * 30, 92))
+        # desk bell on a stand: rings on every pose
+        ring = any(c.actor.startswith("customer") and 0 <= v.now - c.time < 0.15 for c in self.stage.cues)
+        pygame.draw.rect(s, G.WOOD, (94, 112, 26, 4))
+        pygame.draw.rect(s, (96, 62, 38), (105, 116, 4, floor - 116))
         dx = (1 if int(v.now * 40) % 2 else -1) if ring else 0
-        self.g.blit_sprite(s, "desk_bell", (60 + dx, 116))
+        self.g.blit_sprite(s, "desk_bell", (107 + dx, 112), 1)
         if ring:
             for a in (-1, 1):
-                pygame.draw.line(s, (160, 120, 20), (60 + a * 14, 96), (60 + a * 18, 92))
-        # customers stand in front from their bell until shortly after their photo
-        judged = {res.note.idx: when for when, res in v.hits}
-        waiting = []
-        for n in self.stage.notes:
-            cue_t = n.time - (n.beat - n.reveal) * self.stage.beat_sec
-            if v.now < cue_t:
-                continue
-            done = judged.get(n.idx)
-            if done is not None and v.now - done > 0.35:
-                continue
-            if done is None and v.now > n.time + 0.6:
-                continue
-            waiting.append(n)
-        for k, n in reversed(list(enumerate(waiting[:3]))):
-            self.g.blit_sprite(s, n.actor, (178 + 34 * k, floor - 1), 3)
-        # camera
-        self.g.blit_sprite(s, "camera_shut" if v.player_closed else "camera_open", (322, 164), 3)
+                pygame.draw.line(s, (160, 120, 20), (107 + a * 10, 100), (107 + a * 13, 97))
+        # the model
+        actor, posing = self._model(v)
+        if v.beat >= 0:
+            self.g.blit_sprite(s, actor + ("_pose" if posing else ""), (192, floor - 1 - (2 if posing else 0)), 3)
+            if posing:
+                for a, b in ((-30, -50), (28, -44), (-24, -20)):
+                    x, y = 192 + a, floor + b - 20
+                    pygame.draw.line(s, (255, 250, 200), (x - 2, y), (x + 2, y))
+                    pygame.draw.line(s, (255, 250, 200), (x, y - 2), (x, y + 2))
+        # camera on a tripod
+        pygame.draw.line(s, (60, 60, 70), (322, 140), (312, SCENE_BOT - 2))
+        pygame.draw.line(s, (60, 60, 70), (322, 140), (332, SCENE_BOT - 2))
+        self.g.blit_sprite(s, "camera_shut" if v.player_closed else "camera_open", (322, 142), 3)
         # photos taken
-        x = 110
-        for when, res in v.hits[-7:]:
+        x = 132
+        for when, res in v.hits[-8:]:
             col = T.GRADE[res.grade]
             pygame.draw.rect(s, (250, 248, 240), (x, 146, 12, 15))
             pygame.draw.rect(s, col, (x, 146, 12, 15), 1)

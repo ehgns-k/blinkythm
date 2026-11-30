@@ -54,11 +54,27 @@ class App:
             self._setup_tray()
 
         self.tracker.start()
-        if not self.settings.first_run_done:
-            from .game.setup import SetupCameraScreen
-            self.window.show(SetupCameraScreen(self.window))
+        steps = self.setup_steps()
+        if steps:
+            from .game.setup import SetupState, screen_for
+            state = SetupState(steps)
+            self.window.show(screen_for(steps[0], self.window, state))
         elif not background:
             self.window.show()
+
+    def setup_steps(self):
+        """Setup steps still to do: all of them on the first start, later only missing calibrations."""
+        if self.demo:
+            return []
+        if not self.settings.first_run_done:
+            return ["camera", "eyes", "timing", "finish"]
+        from . import eyecal
+        steps = []
+        if not eyecal.load():
+            steps.append("eyes")
+        if not self.settings.timing_calibrated:
+            steps.append("timing")
+        return steps
 
     # ------------------------------------------------------------------ main loop
     def run(self):

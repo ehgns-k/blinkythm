@@ -147,6 +147,27 @@ CUSTOMER = [
     "..ppp..ppp..",
     "..kkk..kkk..",
 ]
+# the same customer striking a pose: arms up, legs apart
+CUSTOMER_POSE = [
+    "...hhhhhh...",
+    "..hhhhhhhh..",
+    "s.hssssssh.s",
+    "s.skssskss.s",
+    "s.ssssssss.s",
+    "s..smmmms..s",
+    "sc..ssss..cs",
+    ".cccccccccc.",
+    "..cccccccc..",
+    "..cccccccc..",
+    "..cccccccc..",
+    "..cccccccc..",
+    "..cccccccc..",
+    "..pppppppp..",
+    ".ppp....ppp.",
+    ".ppp....ppp.",
+    "ppp......ppp",
+    "kkk......kkk",
+]
 CUSTOMER_PALETTES = {
     "customer_1": {"h": "#3A2410", "s": "#F0C8A0", "k": "#000000", "m": "#B04040", "c": "#C03030", "p": "#303060"},
     "customer_2": {"h": "#101010", "s": "#E0B088", "k": "#000000", "m": "#B04040", "c": "#30A040", "p": "#504030"},
@@ -194,6 +215,7 @@ def sprites():
     out["camera_shut"] = (CAMERA_SHUT, CAMERA_PAL)
     for name, pal in CUSTOMER_PALETTES.items():
         out[name] = (CUSTOMER, pal)
+        out[name + "_pose"] = (CUSTOMER_POSE, pal)
     out["desk_bell"] = (DESK_BELL, DESK_BELL_PAL)
     return out
 
@@ -361,24 +383,106 @@ def jingle(notes, step, tail=0.6):
     return buf
 
 
+def tone_seq(notes, step, dur, gain=1.0, decay=5.0):
+    """Short melodic cue: pitched plucks one after another."""
+    buf = np.zeros(int(SR * (step * (len(notes) - 1) + dur)))
+    for k, n in enumerate(notes):
+        t = t_axis(dur)
+        f = midi(n)
+        y = (np.sin(2 * np.pi * f * t) + 0.3 * np.sin(4 * np.pi * f * t)) * env(len(t), 0.004, decay)
+        mix_at(buf, y, k * step, gain)
+    return buf
+
+
+def drum():
+    """Soft low tom: the 'dun' in Blink Studio."""
+    t = t_axis(0.3)
+    f = 95 + 70 * np.exp(-t * 30)
+    y = np.sin(2 * np.pi * np.cumsum(f) / SR) * env(len(t), 0.001, 13)
+    return y
+
+
 def sounds():
     rng = np.random.default_rng(20261124)
     out = {
         "count": norm(woodblock(1200), 0.7),
         "count_accent": norm(woodblock(1600), 0.8),
-        "horn": norm(horn(50), 0.75),                     # lighthouse: low foghorn
-        "ship_bell": norm(bell(1318, 0.5, 7), 0.75),      # ship: high bell
-        "hoot_a": norm(hoot(67), 0.7),                    # owl G4
-        "hoot_b": norm(hoot(71), 0.7),                    # B4
-        "hoot_me": norm(hoot(74), 0.75),                  # D5
-        "desk_bell": norm(bell(2093, 0.7, 5), 0.7),       # studio desk bell
+        # Lighthouse: the call is low and high foghorns ("dun dun dan"); the ship answers with bells of the same pitch
+        "horn": norm(horn(50), 0.75),                     # D3
+        "horn_hi": norm(horn(57), 0.75),                  # A3
+        "ship_bell": norm(bell(1175, 0.5, 7), 0.75),      # D6
+        "ship_bell_hi": norm(bell(1760, 0.5, 7), 0.75),   # A6
+        # Owl Choir: three owls sing a rising chord, so the third note is easy to expect
+        "hoot_a": norm(hoot(72), 0.7),                    # C5
+        "hoot_b": norm(hoot(76), 0.7),                    # E5
+        "hoot_me": norm(hoot(79), 0.75),                  # G5
+        # Blink Studio: drum beats, a bell on every pose, the shutter
+        "drum": norm(drum(), 0.8),
+        "desk_bell": norm(bell(2093, 0.7, 5), 0.7),
         "shutter": norm(shutter(rng), 0.8),
         "dull": norm(dull(), 0.6),
+        # eye calibration: close (falling), open (rising), a soft second tick, one blink counted
+        "cue_close": norm(tone_seq([67, 60], 0.16, 0.5), 0.6),
+        "cue_open": norm(tone_seq([72, 76, 79], 0.09, 0.6), 0.6),
+        "tick": norm(woodblock(1000), 0.3),
+        "blip": norm(tone_seq([84], 0.0, 0.12, decay=30), 0.35),
         "ui_move": norm(woodblock(900), 0.25),
         "ui_ok": norm(jingle([72, 79], 0.05, 0.3), 0.35),
         "stamp": norm(stamp_thud(rng), 0.7),
     }
     return out
+
+
+# =========================================================================== calibration groove
+GROOVE_BPM = 80
+GROOVE_BARS = 4
+
+
+def groove():
+    """A 4-bar loop for the timing calibration: a kick on every beat (the beat to blink on), soft claps
+    on 2 and 4, off-beat hats, bass and chords. The loop is exactly 4 bars, so it repeats without a seam."""
+    rng = np.random.default_rng(80)
+    beat = 60.0 / GROOVE_BPM
+    n = int(round(GROOVE_BARS * 4 * beat * SR))
+    buf = np.zeros(n + SR * 2)
+    k, cl, hh = kick(), snare(rng) * 0.5, hat(rng)
+    chords = [(48, [60, 64, 67]), (45, [57, 60, 64]), (41, [57, 60, 65]), (43, [59, 62, 67])]   # C Am F G
+    for bar in range(GROOVE_BARS):
+        root, notes = chords[bar]
+        b0 = bar * 4 * beat
+        for i in range(4):
+            mix_at(buf, k, b0 + i * beat, 1.0)
+            if i in (1, 3):
+                mix_at(buf, cl, b0 + i * beat, 0.35)
+            mix_at(buf, hh, b0 + (i + 0.5) * beat, 0.5)
+            mix_at(buf, hh, b0 + (i + 0.75) * beat, 0.2)
+        for i, off in enumerate((0, 1.5, 2.5, 3)):
+            mix_at(buf, bass(root + (12 if i == 2 else 0), beat * 0.9), b0 + off * beat, 0.35)
+        mix_at(buf, pad(notes, 4 * beat), b0, 0.18)
+        for off in (0.5, 2.5):
+            for m in notes:
+                mix_at(buf, pluck(m + 12, 0.4, 0.6), b0 + off * beat, 0.07)
+    out = buf[:n].copy()
+    out[: len(buf) - n] += buf[n:]                 # tails wrap around to the start
+    out = norm(out, 0.8)
+    # slight stereo width: hats and plucks are not separated, so just pan the whole loop a little apart
+    return np.stack([out, np.roll(out, 9)], axis=1)
+
+
+def write_groove(path):
+    import subprocess
+    import tempfile
+    y = groove()
+    tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False).name
+    data = (np.clip(y, -1, 1) * 32767).astype("<i2").tobytes()
+    with wave.open(tmp, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(data)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-c:a", "libvorbis", "-q:a", "5", path], check=True)
+    os.remove(tmp)
+    return len(y) / SR
 
 
 def write_wav(path, y):
@@ -395,8 +499,13 @@ def main():
     os.makedirs(SOUND_DIR, exist_ok=True)
     for name, (rows, pal) in sprites().items():
         sprite_image(rows, pal).save(os.path.join(SPRITE_DIR, name + ".png"), optimize=True)
-    for name, y in sounds().items():
+    sounds_made = sounds()
+    for name, y in sounds_made.items():
         write_wav(os.path.join(SOUND_DIR, name + ".wav"), y)
+    for f in os.listdir(SOUND_DIR):                 # drop sounds that are no longer made
+        if f.endswith(".wav") and f[:-4] not in sounds_made:
+            os.remove(os.path.join(SOUND_DIR, f))
+    write_groove(os.path.join(ROOT, "assets", "music", "calibration.ogg"))
     print("sprites:", len(os.listdir(SPRITE_DIR)), "sounds:", len(os.listdir(SOUND_DIR)))
 
 

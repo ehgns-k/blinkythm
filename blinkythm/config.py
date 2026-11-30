@@ -30,6 +30,7 @@ class Settings:
     monitoring: bool = True
     # game
     latency_offset: float = 0.0       # measured input delay in seconds; positive = input arrives late
+    timing_calibrated: bool = False   # the input delay was measured with the timing calibration
     show_guide: bool = True
     volume: float = 0.7
     first_run_done: bool = False

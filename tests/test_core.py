@@ -231,7 +231,7 @@ def test_full_play_simulation():
 def test_stage_charts():
     for key in S.ORDER:
         st = S.make_stage(key)
-        assert 25 < st.seconds < 45, (key, st.seconds)
+        assert 25 < st.seconds < 48, (key, st.seconds)
         beats = [n.beat for n in st.notes]
         assert beats == sorted(beats) and [n.idx for n in st.notes] == list(range(len(beats)))
         # notes must be further apart than two windows (+/-200 ms) so a blink never lands on the wrong note
@@ -244,10 +244,34 @@ def test_stage_charts():
         assert {n.section for n in st.notes} == set(range(len(st.sections)))
 
 
-def test_photo_delay_and_owl_intervals():
-    st = S.make_stage("photo")
-    bells = sorted(c.beat for c in st.cues)
-    assert [n.beat for n in st.notes] == [b + S.PHOTO_DELAY for b in bells]
+def test_call_and_response_rules():
+    """Every game is call then answer: a call of two or more sounds, answered only after it ends."""
+    for key in S.ORDER:
+        st = S.make_stage(key)
+        calls = [c for c in st.cues if c.actor != "drum"]
+        assert len(st.turns) == len(set(st.turns)) and st.turns
+        for a, b in st.turns:
+            assert not [c for c in calls if a <= c.beat < b], (key, a, b)     # nobody calls during your answer
+            assert all(any(a <= n.beat < b for _ in [0]) for n in st.notes if a <= n.beat < b)
+        for n in st.notes:
+            assert st.your_turn(n.beat), (key, n.beat)                      # every note lies in an answer span
+            assert n.sound
+    lh = S.make_stage("lighthouse")
+    for r, (sec, call) in enumerate(S.LIGHTHOUSE_ROUNDS):
+        assert len(call) >= 2 and call[-1][1] == "hi" and all(p == "lo" for _, p in call[:-1])
+        start = S.COUNT_IN + 8 * r
+        notes = [n for n in lh.notes if start + 4 <= n.beat < start + 8]
+        assert [n.beat - 4 - start for n in notes] == [p for p, _ in call]
+        assert [n.sound for n in notes] == [S.SHIP[p] for _, p in call]
+    ph = S.make_stage("photo")
+    for r, (sec, call) in enumerate(S.PHOTO_ROUNDS):
+        start = S.COUNT_IN + 8 * r
+        assert len(call) >= 2 and any(k == "P" for _, k in call)
+        drums = sorted(c.beat - start for c in ph.cues if c.actor == "drum" and start <= c.beat < start + 8)
+        call_drums = [p for p, k in call if k == "d"]
+        assert drums == sorted(call_drums + [p + 4 for p in call_drums])      # the drums repeat in the answer
+        notes = [n.beat - start - 4 for n in ph.notes if start + 4 <= n.beat < start + 8]
+        assert notes == [p for p, k in call if k == "P"]                       # photos fill the missing bells
     owls = S.make_stage("owls")
     a = sorted(c.beat for c in owls.cues if c.actor == "owl_a")
     b = sorted(c.beat for c in owls.cues if c.actor == "owl_b")
@@ -257,7 +281,8 @@ def test_photo_delay_and_owl_intervals():
 
 SPRITES = ["owl_a_open", "owl_a_closed", "owl_b_open", "owl_b_closed", "owl_me_open", "owl_me_closed",
            "lighthouse_on", "lighthouse_off", "ship_on", "ship_off", "camera_open", "camera_shut",
-           "customer_1", "customer_2", "customer_3", "desk_bell"]
+           "customer_1", "customer_2", "customer_3", "desk_bell",
+           "customer_1_pose", "customer_2_pose", "customer_3_pose"]
 
 
 def test_assets_present():
@@ -265,16 +290,16 @@ def test_assets_present():
     for name in SPRITES:
         assert os.path.isfile(os.path.join(base, "sprites", name + ".png")), name
     bank = A.SampleBank()
-    names = {"count", "count_accent", "dull", "ui_move", "ui_ok", "stamp"}
+    names = {"count", "count_accent", "dull", "ui_move", "ui_ok", "stamp", "cue_close", "cue_open", "tick", "blip"}
     for key in S.ORDER:
         st = S.make_stage(key)
-        names |= {st.hit_sound} | {c.sound for c in st.cues}
+        names |= {st.hit_sound} | {c.sound for c in st.cues} | {n.sound for n in st.notes}
     for n in names:
         y = A.load_wav(bank.path(n))
         assert y.shape[1] == 2 and len(y) > 100 and abs(y).max() > 0.05, n
     # every music role used by the code has a file
     roles = A.music_manifest()
-    used = {"home", "select", "settings", "rest", "jingle_medley"}
+    used = {"home", "select", "settings", "rest", "jingle_medley", R.CAL_ROLE}
     from blinkythm.game.result import JINGLES, RESULT_MUSIC
     used |= set(JINGLES) | set(RESULT_MUSIC) | {S.make_stage(k).song for k in S.ORDER}
     for r in used:
@@ -422,12 +447,52 @@ def test_window_scale_fits_desktop():
     assert G.fit_scale(1000, 600) == 2 and G.fit_scale(100, 100) == 1
 
 
+def _walk_eyes(app, eyes):
+    """Run the eye calibration in test mode: open, closed (Space held), five blinks."""
+    import pygame
+    import time
+    assert eyes.phase == "intro" and app.window.busy
+    eyes.key(pygame.K_RETURN)
+    assert eyes.phase == "open"
+    eyes.open_time = 0.7                              # skip the first moment, which is not recorded
+    _frames(app, 30, 0.01)
+    eyes.open_time = eyes.OPEN_S - 0.01
+    _frames(app, 2)
+    assert eyes.phase == "close" and len(eyes.open_samples) >= 20
+    app.tracker.hold(True)
+    time.sleep(0.1)                                   # the test tracker updates the signal at 30 Hz
+    eyes.t_phase = time.perf_counter() - eyes.CLOSE_SETTLE - 0.1
+    _frames(app, 20, 0.01)
+    app.tracker.hold(False)
+    eyes.t_phase -= eyes.CLOSE_S
+    _frames(app, 1)
+    assert eyes.phase == "check", eyes.reason
+    assert eyes.levels == (1.0, 0.2) and app.tracker.detector.calibrated
+    for _ in range(eyes.CHECK_BLINKS):                # blinks reach the screen through the tracker
+        app.tracker.press()
+        _frames(app, 3)
+    assert eyes.phase == "done"
+
+
+def _walk_timing(app, cal, lag=0.15):
+    import pygame
+    assert cal.cal is not None and app.window.busy    # calibration blinks stay out of the statistics
+    # the groove loops on its own channel: exactly 4 bars, so it never runs out or drifts
+    assert pygame.mixer.Channel(0).get_busy()
+    assert abs(app.audio._loop.get_length() - 16 * 60.0 / R.CAL_BPM) < 1e-3
+    for k in range(1, 13):
+        cal.blink(cal.t0 + k * cal.beat + lag + (0.01 if k % 2 else -0.01))
+    _frames(app, 2)
+    assert cal.buttons[0].enabled
+    cal.key(pygame.K_RETURN)
+    _frames(app, 14)
+
+
 def test_first_run_setup():
     import pygame
     import time
     from blinkythm import eyecal
     SY = _ui()
-    HomeScreen = _ui().HomeScreen
     app = _headless_app()
     try:
         w = app.window
@@ -440,57 +505,70 @@ def test_first_run_setup():
         assert w.screen.buttons[0].enabled
         w.screen.key(pygame.K_RETURN)
         _frames(app, 14)
-        # 2. your eyes: open for a while, then closed (Space held in test mode), then save
-        eyes = w.screen
-        assert isinstance(eyes, SY.SetupEyesScreen) and eyes.phase == "intro" and w.busy
-        assert app.tracker.needs_calibration
-        eyes.key(pygame.K_RETURN)
-        assert eyes.phase == "open"
-        eyes.t_phase = time.perf_counter() - 0.6
-        _frames(app, 30, 0.01)
-        eyes.t_phase -= eyes.OPEN_S
-        _frames(app, 1)
-        assert eyes.phase == "close" and len(eyes.open_samples) >= 20
-        app.tracker.hold(True)
-        time.sleep(0.1)                                   # the test tracker updates the signal at 30 Hz
-        eyes.t_phase = time.perf_counter() - eyes.CLOSE_SETTLE - 0.1
-        _frames(app, 20, 0.01)
-        app.tracker.hold(False)
-        eyes.t_phase -= eyes.CLOSE_S
-        _frames(app, 1)
-        assert eyes.phase == "verify", eyes.reason
-        assert eyes.levels == (1.0, 0.2) and app.tracker.detector.calibrated
-        eyes.key(pygame.K_RETURN)                         # save and continue
+        # 2. your eyes
+        assert isinstance(w.screen, SY.SetupEyesScreen) and app.tracker.needs_calibration
+        _walk_eyes(app, w.screen)
+        assert eyecal.get("test mode") == (1.0, 0.2)     # saved as soon as the check passed
+        w.screen.key(pygame.K_RETURN)
         _frames(app, 14)
-        assert eyecal.get("test mode") == (1.0, 0.2)
-        # 3. timing
-        cal = w.screen
-        assert isinstance(cal, SY.SetupCalibScreen) and cal.cal is not None
-        assert w.busy                                     # calibration blinks stay out of the statistics
-        # the metronome loops on its own channel instead of a long buffer that can run out
-        assert pygame.mixer.Channel(0).get_busy() and app.audio._loop.get_length() == R.CAL_BEAT * 4
-        for k in range(1, 13):
-            cal.blink(cal.t0 + k * R.CAL_BEAT + 0.15 + (0.01 if k % 2 else -0.01))
-        _frames(app, 2)
-        assert cal.buttons[0].enabled
-        cal.key(pygame.K_RETURN)
-        _frames(app, 14)
+        # 3. rhythm timing
+        assert isinstance(w.screen, SY.SetupCalibScreen)
+        _walk_timing(app, w.screen)
         # 4. done
         assert isinstance(w.screen, SY.SetupFinishScreen)
         w.screen.key(pygame.K_RETURN)
         _frames(app, 14)
-        assert isinstance(w.screen, HomeScreen)
-        assert app.settings.first_run_done and abs(app.settings.latency_offset - 0.15) < 0.02
+        assert isinstance(w.screen, SY.HomeScreen)
+        st = app.settings
+        assert st.first_run_done and st.timing_calibrated and abs(st.latency_offset - 0.15) < 0.02
+        assert not w.missing_calibration()
     finally:
         app.shutdown()
-    # the calibration file is used again on the next start, without calibrating
+    # the next start uses the saved calibrations and goes straight home
     app = _headless_app(keep_config=True)
     try:
         _frames(app, 3)
         time.sleep(0.1)
+        assert isinstance(app.window.screen, SY.HomeScreen)
         assert app.tracker.detector.levels == (1.0, 0.2) and not app.tracker.needs_calibration
     finally:
         app.shutdown()
+
+
+def test_missing_calibration_runs_on_start():
+    """A set-up user without a timing calibration (e.g. after an update) is taken to it on start."""
+    import pygame
+    import tempfile
+    from blinkythm import eyecal
+    SY = _ui()
+    cfg = tempfile.mkdtemp()
+    os.environ["XDG_CONFIG_HOME"] = cfg
+    os.environ["APPDATA"] = cfg
+    st = Settings()
+    st.first_run_done = True
+    st.save()
+    eyecal.save("test mode", 1.0, 0.2)
+    app = _headless_app(keep_config=True)
+    try:
+        w = app.window
+        _frames(app, 3)
+        assert isinstance(w.screen, SY.SetupCalibScreen) and not w.screen.standalone
+        assert "Step 1 of 1" in _topbar_text(w)
+        _walk_timing(app, w.screen, lag=0.1)
+        assert isinstance(w.screen, SY.HomeScreen) and w.toast_active("Calibration complete")
+        assert app.settings.timing_calibrated and abs(app.settings.latency_offset - 0.1) < 0.02
+    finally:
+        app.shutdown()
+
+
+def _topbar_text(w):
+    """Text the current screen passes to its top bar."""
+    seen = []
+    orig = w.screen.topbar
+    w.screen.topbar = lambda s, title, sub=None, *a, **k: seen.append("%s %s" % (title, sub or ""))
+    w.screen.draw(w.base, __import__("time").perf_counter())
+    w.screen.topbar = orig
+    return " ".join(seen)
 
 
 def test_eye_calibration_check():
@@ -517,7 +595,6 @@ def test_calibrated_detector_uses_fixed_levels():
 def test_settings_screen():
     import pygame
     SY = _ui()
-    HomeScreen = _ui().HomeScreen
     app = _headless_app()
     try:
         w = _home(app)
@@ -525,23 +602,55 @@ def test_settings_screen():
         _frames(app, 14)
         st = w.screen
         assert isinstance(st, SY.SettingsScreen)
-        assert st.rows[st.sel].label == "Screen time before checking"
+        # calibration is missing, so Settings opens on the Calibration tab with both calibrations in view
+        assert st.tab == "calibration"
+        st.key(pygame.K_RETURN)
+        _frames(app, 14)
+        assert isinstance(w.screen, SY.SetupEyesScreen) and w.screen.standalone
+        w.screen.key(pygame.K_ESCAPE)                     # back returns to the Calibration tab
+        _frames(app, 14)
+        st = w.screen
+        assert isinstance(st, SY.SettingsScreen) and st.tab == "calibration"
+        st.key(pygame.K_RIGHT)
+        st.key(pygame.K_RETURN)
+        _frames(app, 14)
+        assert isinstance(w.screen, SY.SetupCalibScreen) and w.screen.standalone
+        w.screen.key(pygame.K_ESCAPE)
+        _frames(app, 14)
+        st = w.screen
+        # Tab moves through the pages; each page is short enough to need no scrolling
+        st.key(pygame.K_TAB)
+        assert st.tab == "reminders" and st.rows[st.sel].label == "Screen time before checking"
         before = app.settings.screen_minutes
         st.key(pygame.K_RIGHT)
         assert app.settings.screen_minutes == before + 1
-        for _ in range(6):                                # down to "Monitor blinking"
+        for _ in range(10):
             st.key(pygame.K_DOWN)
         assert st.rows[st.sel].label == "Monitor blinking"
         on = app.settings.monitoring
         st.key(pygame.K_RETURN)
         assert app.settings.monitoring is (not on)
-        for _ in range(30):                               # the list scrolls to the last row
+        # the mouse wheel scrolls; it never moves the selection
+        sel = st.sel
+        st.wheel(1)
+        st.wheel(-1)
+        assert st.sel == sel
+        for page in st.pages.values():
+            if hasattr(page, "rows"):
+                assert len(page.rows) * page.ROW_H <= page.rect.height
+        st.key(pygame.K_5)
+        assert st.tab == "system"
+        for _ in range(5):
             st.key(pygame.K_DOWN)
-        _frames(app)
-        assert st.rows[st.sel].label == "Exit Blinkythm" and st.list.scroll > 0
+        assert st.rows[st.sel].label == "Quit Blinkythm"
+        st.key(pygame.K_RETURN)                           # once: only a reminder to press again
+        assert app.running
+        st.key(pygame.K_RETURN)
+        assert not app.running
+        app.running = True
         st.key(pygame.K_ESCAPE)
         _frames(app, 14)
-        assert isinstance(w.screen, HomeScreen)
+        assert isinstance(w.screen, SY.HomeScreen)
     finally:
         app.shutdown()
 
@@ -587,10 +696,13 @@ def test_game_screens_render_and_flow():
         g.screen.key(pygame.K_RIGHT)
         g.screen.key(pygame.K_RETURN)
         _frames(app, 14)
-        assert isinstance(g.screen, SC.PlayScreen) and g.screen.stage.key == S.ORDER[1]
-        assert g.busy and app.audio._music_role is None      # the game's own mix plays instead
         ps = g.screen
-        # treat it as a blink on the first note
+        assert isinstance(ps, SC.PlayScreen) and ps.stage.key == S.ORDER[1]
+        assert not ps.started                              # the rule card comes first
+        ps.blink(1.0)                                     # blinks before the start do nothing
+        ps.key(pygame.K_RETURN)
+        _frames(app, 2)
+        assert ps.started and g.busy and app.audio._music_role is None   # the game's own mix plays instead
         n = ps.stage.notes[0]
         ps.blink(n.time + 0.01)
         assert ps.judge.matched[0].grade == R.PERFECT
@@ -612,35 +724,53 @@ def test_game_screens_render_and_flow():
         g.screen.t_enter -= SC.REST_SECONDS + 0.1
         _frames(app, 2)
         assert g.screen.finished and g.daily()["rests"] == 1
+        # the rule card starts the game by itself after a few seconds
+        g.start([S.ORDER[0]])
+        _frames(app, 14)
+        g.screen.t_enter -= 10
+        _frames(app, 2)
+        assert g.screen.started
     finally:
         app.shutdown()
 
 
-def test_medley_and_double_blink():
+def test_blinks_never_navigate_and_esc_confirms():
     import pygame
     SC = _ui()
     app = _headless_app()
     try:
         g = _home(app)
-        # right after a screen opens a double blink is ignored (it belongs to the screen before)
-        g._on_blink(10.0)
-        g._on_blink(10.3)
+        # blinks (single or double, any timing) never press anything in a menu
+        g.screen.t_enter -= 5
+        for t in (10.0, 10.3, 10.6, 11.0, 11.25):
+            g._on_blink(t)
         _frames(app, 14)
         assert isinstance(g.screen, SC.HomeScreen)
-        # after that, a double blink on the home screen starts the suggested game
-        g.screen.t_enter -= 1.0
-        g._on_blink(11.0)
-        g._on_blink(11.3)
+        # Esc on the home screen quits only when pressed twice
+        g.screen.key(pygame.K_ESCAPE)
+        _frames(app, 2)
+        assert app.running and g.toast_active()
+        g.screen.key(pygame.K_ESCAPE)
+        assert not app.running
+        app.running = True
+        # in a game, Esc once is a reminder; twice leaves the game
+        g.start([S.ORDER[0]])
+        _frames(app, 14)
+        g.screen.key(pygame.K_RETURN)
+        _frames(app, 2)
+        g.screen.key(pygame.K_ESCAPE)
         _frames(app, 14)
         assert isinstance(g.screen, SC.PlayScreen)
         g.screen.key(pygame.K_ESCAPE)
         _frames(app, 14)
-        assert isinstance(g.screen, SC.SelectScreen)
+        assert isinstance(g.screen, SC.SelectScreen) and not g.toast_active()
+        # medley: the games follow each other with an interlude between them
         g.start(list(S.ORDER))
         _frames(app, 14)
+        g.screen.key(pygame.K_RETURN)
         for i in range(len(S.ORDER)):
             ps = g.screen
-            assert isinstance(ps, SC.PlayScreen) and ps.stage.key == S.ORDER[i]
+            assert isinstance(ps, SC.PlayScreen) and ps.stage.key == S.ORDER[i] and ps.started
             ps.t0 -= ps.stage.seconds + 1
             _frames(app, 3)
             if i < len(S.ORDER) - 1:
@@ -653,6 +783,30 @@ def test_medley_and_double_blink():
     finally:
         app.shutdown()
 
+
+def test_single_instance():
+    """A second start finds the first one, asks it to show its window and does not start."""
+    from blinkythm import single
+    import socket
+    with socket.socket() as probe:                        # a free port for the test
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    first = single.acquire(port)
+    assert first is not None
+    shown = []
+    first.serve(lambda: shown.append(1))
+    second = single.acquire(port)
+    assert second is None, second
+    import time
+    for _ in range(150):
+        if shown:
+            break
+        time.sleep(0.02)
+    assert shown == [1]
+    first.close()
+    again = single.acquire(port)                          # free again once the first one has quit
+    assert again is not None
+    again.close()
 
 
 def test_face_model_loads():

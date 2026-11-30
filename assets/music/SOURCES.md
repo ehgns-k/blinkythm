@@ -18,6 +18,7 @@ Every piece in this folder is public domain (CC0). No attribution is required; t
 | jingle_good.ogg | GB/fanfares/happy_ending | Beatscribe, homebrew_vgm | CC0 |
 | jingle_try.ogg | SNES/distant_flute | Beatscribe, homebrew_vgm | CC0 |
 | jingle_medley.ogg | SEGA_GEN/fanfares/level_start | Beatscribe, homebrew_vgm | CC0 |
+| calibration.ogg | Timing calibration loop | Made for Blinkythm by tools/make_assets.py | Public domain (CC0) |
 
 - FreePD tracks were taken from the `freepd.com` folder of https://github.com/SoundSafari/CC0-1.0-Music.
 - homebrew_vgm: https://github.com/Beatscribe/homebrew_vgm. Its README states "All this is availabe under the CC0 license."

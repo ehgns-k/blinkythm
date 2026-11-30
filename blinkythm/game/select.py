@@ -10,12 +10,10 @@ from .screen import Screen
 from .widgets import Button
 
 HERO = {"lighthouse": "lighthouse_on", "owls": "owl_me_open", "photo": "camera_open"}
-GOAL = {"lighthouse": 1, "owls": 1, "photo": 0}        # the how-to line that says what to do
 CARD_W, CARD_H, CARD_Y = 112, 118, 30
 
 
 class SelectScreen(Screen):
-    accepts_double_blink = True
     music = "select"
 
     def __init__(self, ctx):
@@ -88,5 +86,5 @@ class SelectScreen(Screen):
             self.g.text(s, "Best %d%%" % round(best) if best is not None else "New",
                         (r.centerx, r.top + 100), T.ACCENT_DARK if best is not None else T.FAINT, "small", "midtop")
         st = self.stages[self.sel]
-        self.g.paragraph(s, st.howto[GOAL[st.key]], (T.MARGIN, CARD_Y + CARD_H + 8), G.BASE_W - 2 * T.MARGIN, T.MUTED)
+        self.g.paragraph(s, st.rule, (T.MARGIN, CARD_Y + CARD_H + 8), G.BASE_W - 2 * T.MARGIN, T.MUTED)
         self.footer(s)

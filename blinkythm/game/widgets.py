@@ -85,6 +85,7 @@ class ListView:
         self.rect = pygame.Rect(rect)
         self.sel = next((i for i, r in enumerate(rows) if self._focusable(i)), 0)
         self.scroll = 0
+        self._follow = True                    # keep the selection in view (off after the mouse wheel)
         self._hits = []
 
     def _focusable(self, i):
@@ -100,6 +101,7 @@ class ListView:
             i += d
             if self._focusable(i):
                 self.sel = i
+                self._follow = True
                 self.ctx.sound("ui_move")
                 return True
         return False
@@ -157,14 +159,17 @@ class ListView:
         return False
 
     def wheel(self, dy):
-        self.step(-1 if dy > 0 else 1)
+        """The wheel only scrolls; it never moves the selection."""
+        self.scroll -= dy
+        self._follow = False
 
     def draw(self, gfx, s):
         visible = self.rect.height // self.ROW_H
-        if self.sel < self.scroll + 1:
-            self.scroll = max(0, self.sel - 1)
-        elif self.sel >= self.scroll + visible:
-            self.scroll = self.sel - visible + 1
+        if self._follow:
+            if self.sel < self.scroll + 1:
+                self.scroll = max(0, self.sel - 1)
+            elif self.sel >= self.scroll + visible:
+                self.scroll = self.sel - visible + 1
         self.scroll = max(0, min(self.scroll, max(0, len(self.rows) - visible)))
         self._hits = []
         y = self.rect.top

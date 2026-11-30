@@ -11,11 +11,12 @@ import pygame
 from .. import stages as S
 from ..tracker import SimTracker
 from . import gfx as G
+from . import theme as T
 from .home import HomeScreen
 from .play import PlayScreen, InterludeScreen
 
 FADE = 0.16
-DOUBLE_BLINK = (0.12, 0.70)          # gap that counts as a double blink (s)
+TOAST_SECONDS = 2.0                  # how long a toast stays (and how long "press Esc again" waits)
 UI_SOUNDS = ["ui_move", "ui_ok", "stamp"]
 
 
@@ -45,7 +46,7 @@ class MainWindow:
         self._next = None
         self._fade_t = None
         self._blinks = queue.Queue()
-        self._last_blink = None
+        self._toast = None                     # (text, time shown, is a "press again" confirmation)
         self.visible = False
         self.fullscreen = False
         self.last_blink_shown = -10.0          # for the eye indicator in the top bar
@@ -131,6 +132,7 @@ class MainWindow:
                 self._fade_t = None
             else:
                 G.alpha_fill(self.base, (0, 0, G.BASE_W, G.BASE_H), G.INK, int(255 * max(0, min(1, a))))
+        self._draw_toast(now)
         if self.visible:                    # a screen may have hidden the window during update
             self.presenter.present(self.win.get_surface(), self.base)
             self.win.flip()
@@ -157,13 +159,43 @@ class MainWindow:
             self.screen.wheel(ev.y)
 
     def _on_blink(self, onset):
+        """Blinks are game input only. Menus never react to them, so a stray blink cannot press anything."""
         self.last_blink_shown = time.perf_counter()
         self.screen.blink(onset)
-        last = self._last_blink
-        self._last_blink = onset
-        if last is not None and DOUBLE_BLINK[0] <= onset - last <= DOUBLE_BLINK[1] and self._next is None:
-            self._last_blink = None
-            self.screen.double_blink()
+
+    # ------------------------------------------------------------------ toasts
+    def toast(self, text, confirm=False):
+        self._toast = (text, time.perf_counter(), confirm)
+
+    def toast_active(self, text=None):
+        """True while a toast (with this text, if given) is on screen."""
+        if self._toast is None or time.perf_counter() - self._toast[1] >= TOAST_SECONDS:
+            return False
+        return text is None or self._toast[0] == text
+
+    def confirm_twice(self, text):
+        """First call shows the toast and returns False; a second call while it shows returns True."""
+        if self.toast_active(text):
+            self._toast = None
+            return True
+        self.toast(text, confirm=True)
+        self.sound("ui_move")
+        return False
+
+    def _draw_toast(self, now):
+        if self._toast is None:
+            return
+        text, t, _ = self._toast
+        age = now - t
+        if age >= TOAST_SECONDS:
+            self._toast = None
+            return
+        k = min(G.ease_out(age / 0.15), G.ease_out((TOAST_SECONDS - age) / 0.2))
+        w = self.gfx.width(text, "bold") + 20
+        r = pygame.Rect(0, 0, w, 20)
+        r.midtop = (G.BASE_W // 2, T.TOPBAR_H + 4 - round(6 * (1 - k)))
+        G.pill(self.base, r, T.TEXT)
+        self.gfx.text(self.base, text, r.center, T.WHITE, "bold", "center")
 
     def toggle_fullscreen(self):
         self.fullscreen = not self.fullscreen
@@ -179,6 +211,8 @@ class MainWindow:
         self._fade_t = time.perf_counter() if fade else None
 
     def _swap(self):
+        if self._toast is not None and self._toast[2]:
+            self._toast = None                 # "press again" belongs to the screen that asked
         self.screen.leave()
         self.screen = self._next
         self._next = None
@@ -199,13 +233,42 @@ class MainWindow:
     def recommended(self):
         return self.preselect or S.next_stage(self.settings.last_stage)
 
-    def open_settings(self):
+    def open_settings(self, tab=None):
         from .settings import SettingsScreen
-        self.go(SettingsScreen(self))
+        self.go(SettingsScreen(self, tab))
+
+    def open_calibration(self):
+        self.open_settings("calibration")
 
     def calibrate_eyes(self):
         from .setup import SetupEyesScreen
         self.go(SetupEyesScreen(self, standalone=True))
+
+    def calibrate_timing(self):
+        from .setup import SetupCalibScreen
+        self.go(SetupCalibScreen(self, standalone=True))
+
+    def eyes_calibrated(self):
+        tr = self.tracker
+        if tr.source:                          # the camera is running: ask the detector
+            return tr.detector.calibrated
+        from .. import eyecal
+        return bool(eyecal.load())
+
+    def timing_calibrated(self):
+        return bool(self.settings.timing_calibrated)
+
+    def missing_calibration(self):
+        """Names of the calibrations not done yet, in setup order."""
+        out = []
+        if not self.eyes_calibrated():
+            out.append("eyes")
+        if not self.timing_calibrated():
+            out.append("timing")
+        return out
+
+    def quit_app(self):
+        self.app.quit()
 
     def go_home(self):
         self.go(HomeScreen(self))

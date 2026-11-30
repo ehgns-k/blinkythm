@@ -139,6 +139,19 @@ def render_stage(stage, bank):
     return buf
 
 
+def render_loop(role, bank):
+    """A looping piece from the manifest (kind "loop"), cut to exactly its bars so it repeats on the beat.
+    Returns (buffer, beat length in seconds)."""
+    info = music_manifest().get(role, {})
+    bpm = float(info.get("bpm", 80.0))
+    beat = 60.0 / bpm
+    n = int(round(info.get("bars", 4) * 4 * beat * SR))
+    y = bank.music(role)
+    if len(y) < n:
+        y = np.concatenate([y, np.zeros((n - len(y), 2))])
+    return y[:n], beat
+
+
 def render_clicks(ticks, total_sec, bank):
     """Metronome for calibration. ticks: [(seconds, accented)]"""
     buf = np.zeros((int((total_sec + 0.5) * SR), 2))
@@ -213,6 +226,13 @@ class Audio:
         t0 = time.perf_counter()
         ch.play(snd, loops=-1)
         return t0
+
+    def play_music_loop(self, role):
+        """Loop a calibration piece on the reserved channel. Returns (start time, beat length);
+        the start time is None without audio."""
+        buf, beat = render_loop(role, self.bank)
+        self.music(None, fade_ms=0)
+        return self.play_loop(buf), beat
 
     def play_stage(self, stage):
         self.music(None, fade_ms=0)
