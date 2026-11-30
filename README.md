@@ -216,7 +216,7 @@ A game song needs a steady tempo and no silent stretch inside the part the game 
 
 ## Releases
 
-Pushing a `v*` tag builds the exe and publishes a release. The workflow can also be started by hand with a `tag` input, which creates that tag on the chosen commit. Release notes come from `docs/releases/<tag>.md`. To change the notes of an existing release, edit that file and run the workflow by hand with that `tag` and `notes_only` checked.
+Pushing a `v*` tag builds the exe and publishes a release. The workflow can also be started by hand with a `tag` input, which creates that tag on the chosen commit. Release notes come from `docs/releases/<tag>.md`. To change the notes of an existing release, edit that file and run the workflow by hand with that `tag` and `notes_only` checked. To remove releases and their tags, run it with `delete_tags` set, for example `v1.3.0 v1.4.0`.
 
 ## Third-party software
 

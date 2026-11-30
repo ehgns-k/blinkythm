@@ -13,13 +13,17 @@ on:
         description: "Only replace the notes of an existing release with docs/releases/<tag>.md"
         type: boolean
         default: false
+      delete_tags:
+        description: "Only delete these releases and their tags (space-separated, e.g. v1.3.0 v1.4.0)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
 
 jobs:
   windows:
-    if: ${{ !inputs.notes_only }}
+    if: ${{ !inputs.notes_only && inputs.delete_tags == '' }}
     runs-on: windows-latest
     env:
       PYTHONUTF8: "1"
@@ -108,3 +112,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "docs/releases/$TAG.md"
+
+  delete:
+    if: ${{ inputs.delete_tags != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete releases and tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ inputs.delete_tags }}
+        run: |
+          for t in $TAGS; do
+            gh release delete "$t" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || \
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$t"
+          done
