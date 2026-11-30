@@ -12,7 +12,6 @@ import time
 from .detector import BlinkDetector
 
 MODEL_FILE = "face_landmarker.task"
-OPEN_LEVEL_SCORES = 0.95        # typical openness (1 - blink score) with eyes open
 
 # MediaPipe FaceMesh eye landmarks (p1, p2, p3, p4, p5, p6)
 RIGHT_EYE = (33, 160, 158, 133, 153, 144)
@@ -160,7 +159,7 @@ class CameraTracker(BaseTracker):
         mesh = None
         if landmarker is not None:
             self.source = "blink scores"
-            self.detector.reset_baseline(OPEN_LEVEL_SCORES)
+            self.detector.reset_baseline()
         else:
             self.source = "landmarks"
             mesh = mp.solutions.face_mesh.FaceMesh(
@@ -265,6 +264,7 @@ class SimTracker(BaseTracker):
         while not self._stop.is_set():
             t = time.perf_counter()
             self.monitor.on_frame(t, True)
-            self.detector.baseline = 1.0
-            self.detector._remember(t, 0.2 if self.eye_closed else 1.0)
+            v = 0.2 if self.eye_closed else 1.0
+            self.detector._learn(t, v)
+            self.detector._remember(t, v)
             time.sleep(1 / 30)

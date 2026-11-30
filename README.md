@@ -30,7 +30,7 @@ Test options:
 
 | Goal | Meaning | Where it shows |
 |---|---|---|
-| Health | The point is resting your eyes, not the score | "Your eyes today" on the home screen; a 20-second look-far-away break after each game |
+| Health | The point is resting your eyes, not the score | The home screen is an eye dashboard: blinks per minute in a ring, green when fine and amber when a break is due; a 20-second look-far-away break after each game |
 | Casual | Nothing to learn first | One button to play; you cannot fail out; a miss never stops the song |
 | Short | Under 40 seconds a game | Play starts after a 4-beat count-in; the medley is opt-in |
 | Gentle | No scolding | Stamps read Superb, Nice, Good and Rested; blinks off the beat cost nothing |
@@ -48,14 +48,16 @@ Test options:
 - The home screen suggests the game after the one you played last. Enter, or a double blink, starts it.
 - Each game opens with a 4-beat count-in on the song's first downbeat. The song, the count-in and all cues are mixed into one buffer before playback, so a slow frame cannot shift the beat. Each game's tempo is the measured tempo of its song: Lighthouse 92, Owl Choir 87, Blink Studio 102 BPM.
 - The guide strip at the bottom shows 8 beats at a time. The top row shows cues you have heard, the bottom row where to blink. A blink spot appears only after its cue has played. The guide can be turned off in Settings.
-- The result screen shows a stamp, accuracy, grade counts, accuracy per section (per game in the medley) and the timing spread, plus a line on your strongest and weakest section. Best scores are saved per game.
-- Every finished game adds a stamp to the 10-slot card on the home screen. There are no daily streaks.
+- The result screen shows accuracy in a ring, a stamp, grade counts, accuracy per section (per game in the medley) and a line on your strongest and weakest section. If your timing leans to one side it offers to adjust the offset. Best scores are saved per game.
+- Every detected blink makes a small ripple on your character, on the beat or not, so you can see the camera caught it. The eye icon in the top bar also turns green for a moment on every blink, on every screen.
 
 ## Windows
 
 Everything is drawn with pygame-ce in one style: the main window, the setup screens, settings and the reminder popup. Only the tray menu is a standard Windows menu.
 
-The main window draws on a 384x216 pixel screen and scales it by the largest whole number that fits. The first size is the largest multiple that fits in 80% of the monitor: 4x (1536x864) on 1920x1080 and 8x (3072x1728) on 3840x2160. Resizing rescales it, with dark bars filling the rest. F11 toggles fullscreen. Text uses the Galmuri bitmap font, so letters sit on the same pixel grid as the art. Closing the window hides it to the tray; Exit is in the tray menu and at the bottom of Settings.
+The look is calm and light. Green is the only accent and means "fine" or "go"; amber appears only when your eyes need a break. Each screen has one main action (a filled green button) and at most a few quiet text buttons. The colours are in `blinkythm/game/theme.py`.
+
+The main window draws on a 384x216 pixel screen and scales it by the largest whole number that fits. The first size is the largest multiple that fits in 80% of the monitor: 4x (1536x864) on 1920x1080 and 8x (3072x1728) on 3840x2160. Resizing rescales it, with the background colour filling the rest. F11 toggles fullscreen. Text uses the Galmuri bitmap font, so letters sit on the same pixel grid as the art. Closing the window hides it to the tray; Exit is in the tray menu and at the bottom of Settings.
 
 Flow: reminder, home, (game select), play, result, 20 s rest, then home. When the game was opened from the reminder, the window goes back to the tray after the rest.
 
@@ -66,10 +68,10 @@ Flow: reminder, home, (game select), play, result, 20 s rest, then home. When th
 | Play | Esc stop |
 | Result | Enter rest your eyes, R again, G games, A apply the suggested offset |
 | Rest | Esc skip (not counted as a rest) |
-| Settings | Up/Down choose, Left/Right change, Enter toggle or open, Esc back |
-| Setup | Enter next, Esc back; Left/Right change the camera on the camera screen; R resets the timing screen |
+| Settings | Up/Down choose, Left/Right change (hold to repeat), Enter toggle or open, Esc back |
+| Setup | Enter next, Esc back; Up/Down and Left/Right change device and sensitivity on the camera screen; R resets the timing screen |
 
-Buttons, game tiles and settings rows also work with the mouse. The reminder is a small borderless window in the corner of the screen. It does not take keyboard focus and only reacts to the mouse.
+Buttons, game cards and settings rows also work with the mouse; right-click or the left half of a value lowers it. A double blink right after a screen opens is ignored, so the blinks that started a screen cannot also press its first button. The reminder is a small borderless window in the corner of the screen. It does not take keyboard focus and only reacts to the mouse.
 
 The app runs a single loop: 60 fps while a window is visible, 15 fps while it waits in the tray.
 
@@ -96,7 +98,9 @@ If your face is gone for 90 seconds, you are treated as away and screen time res
 
 Eye openness comes from MediaPipe Face Landmarker's eyeBlinkLeft and eyeBlinkRight scores, from a model trained to recognise blinks. If the model file is missing, the eye aspect ratio (EAR) of FaceMesh landmarks is used instead. Landmarks are smoothed between frames, so fast blinks show up as shallow dips.
 
-- The open-eye level adapts to the last 30 seconds. A frame below a share of it counts as closing: 62% (Low), 72% (Normal) or 78% (High) sensitivity. One frame is enough, because a quick blink often lasts a single frame at 30 fps.
+- The open-eye level is learned from your own eyes: the 60th percentile of every frame in the last 20 seconds. Blinks take under 10% of the time, so this is how open your eyes usually are. The first 1.5 seconds after the camera starts are used only for learning. Small or narrow eyes are learned as they are; they are not taken for closed eyes.
+- A frame below a share of that level counts as closing: 62% (Low), 72% (Normal) or 78% (High) sensitivity. One frame is enough, because a quick blink often lasts a single frame at 30 fps.
+- If your eyes seem closed for more than 2 seconds while your face is visible, the open level is learned again. "Re-learn my eyes" on the camera screen starts over by hand.
 - During games and setup every camera frame is processed; in the background 15 per second. The camera is asked for MJPG at 640x480 and 30 fps with a one-frame buffer.
 - The camera screen (first-run setup, or Settings > Check the camera) shows a live graph of eye openness over the last 5 seconds, with the threshold line and a mark for every detected blink, plus a counter. If blinks are missed, raise the sensitivity there and watch the counter. High can count a few false blinks when the signal is noisy.
 
@@ -136,10 +140,18 @@ Video is used in memory to find eye landmarks and is never saved or sent. The ap
     blinkythm/tracker.py       webcam and MediaPipe, fake tracker for tests
     blinkythm/app.py           main loop, tray icon, reminder scheduling
     blinkythm/game/window.py   main window: scaling, input, screen changes, show and hide
-    blinkythm/game/gfx.py      pixel screen, palette, fonts, boxes, buttons, key hints
-    blinkythm/game/screens.py  home, game select, play, medley break, result, rest
+    blinkythm/game/theme.py    colours and spacing
+    blinkythm/game/gfx.py      pixel screen, fonts, sprites, cards, rings, bars, switches
+    blinkythm/game/widgets.py  buttons and the list view used by Settings and setup
+    blinkythm/game/screen.py   base class: top bar with the blink indicator, footer buttons, input
+    blinkythm/game/home.py     eye dashboard
+    blinkythm/game/select.py   game select
+    blinkythm/game/play.py     playing a game, medley break
+    blinkythm/game/result.py   result
+    blinkythm/game/rest.py     20-second eye break
+    blinkythm/game/settings.py settings
+    blinkythm/game/setup.py    camera check, timing calibration, finish
     blinkythm/game/scenes.py   the three game scenes
-    blinkythm/game/system.py   settings and the setup screens (camera, timing, finish)
     blinkythm/game/prompt.py   reminder popup
     blinkythm/winenv.py        work area, fullscreen detection, autostart
     assets/sprites/*.png       pixel art at 1x (drawn at 2x to 4x in the game)

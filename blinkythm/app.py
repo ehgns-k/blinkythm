@@ -55,7 +55,7 @@ class App:
 
         self.tracker.start()
         if not self.settings.first_run_done:
-            from .game.system import SetupCameraScreen
+            from .game.setup import SetupCameraScreen
             self.window.show(SetupCameraScreen(self.window))
         elif not background:
             self.window.show()
@@ -162,7 +162,7 @@ class App:
             self.tray = None
 
     def _open_settings(self):
-        from .game.system import SettingsScreen
+        from .game.settings import SettingsScreen
         self.show_main(SettingsScreen(self.window))
 
     def _tray_toggle(self):

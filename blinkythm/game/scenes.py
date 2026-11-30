@@ -7,6 +7,7 @@ import pygame
 
 from .. import rhythm as R
 from . import gfx as G
+from . import theme as T
 
 SCENE_TOP, SCENE_BOT = 16, 168
 FLASH = 0.16             # how long the other characters keep their eyes closed (s)
@@ -35,6 +36,7 @@ def recent_hit(view, within):
 
 class Scene:
     popup_pos = (300, 40)
+    player_pos = (300, 120)      # where the blink ripple appears
     hint = ""
 
     def __init__(self, gfx, stage):
@@ -50,6 +52,7 @@ class Scene:
 
 class LighthouseScene(Scene):
     popup_pos = (292, 92)
+    player_pos = (287, 125)
     STARS = G.stars(11, (0, SCENE_TOP, G.BASE_W, 86), 34)
 
     def phase_text(self, beat):
@@ -92,6 +95,7 @@ class LighthouseScene(Scene):
 
 class OwlScene(Scene):
     popup_pos = (264, 56)
+    player_pos = (268, 104)
     XS = {"owl_a": 116, "owl_b": 192, "owl_me": 268}
     NAMES = {"owl_a": "1st", "owl_b": "2nd", "owl_me": "You"}
     STARS = G.stars(23, (0, SCENE_TOP, G.BASE_W, 110), 40)
@@ -133,6 +137,7 @@ class OwlScene(Scene):
 
 class PhotoScene(Scene):
     popup_pos = (318, 82)
+    player_pos = (322, 128)
     SHIRT = {"customer_1": (192, 48, 48), "customer_2": (48, 160, 64), "customer_3": (224, 192, 32)}
 
     def draw(self, s, v):
@@ -178,7 +183,7 @@ class PhotoScene(Scene):
         # photos taken
         x = 110
         for when, res in v.hits[-7:]:
-            col = G.GRADE_COLOR[res.grade]
+            col = T.GRADE[res.grade]
             pygame.draw.rect(s, (250, 248, 240), (x, 146, 12, 15))
             pygame.draw.rect(s, col, (x, 146, 12, 15), 1)
             if res.grade == R.MISS:

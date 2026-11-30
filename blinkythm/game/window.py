@@ -11,7 +11,8 @@ import pygame
 from .. import stages as S
 from ..tracker import SimTracker
 from . import gfx as G
-from .screens import HomeScreen, PlayScreen, InterludeScreen
+from .home import HomeScreen
+from .play import PlayScreen, InterludeScreen
 
 FADE = 0.16
 DOUBLE_BLINK = (0.12, 0.70)          # gap that counts as a double blink (s)
@@ -47,8 +48,10 @@ class MainWindow:
         self._last_blink = None
         self.visible = False
         self.fullscreen = False
+        self.last_blink_shown = -10.0          # for the eye indicator in the top bar
         self.audio.prepare(UI_SOUNDS)
         self.tracker.add_listener(self._blinks.put)
+        pygame.key.set_repeat(350, 60)          # holding an arrow keeps changing a value
 
     # ------------------------------------------------------------------ showing and hiding
     def show(self, screen=None):
@@ -87,7 +90,7 @@ class MainWindow:
     @property
     def busy(self):
         """True while blinks are deliberate (playing or calibrating), so they stay out of the statistics."""
-        from .system import SetupCalibScreen
+        from .setup import SetupCalibScreen
         return self.visible and isinstance(self.screen, (PlayScreen, InterludeScreen, SetupCalibScreen))
 
     def open_game(self, stage=None, from_prompt=False):
@@ -151,6 +154,7 @@ class MainWindow:
             self.screen.wheel(ev.y)
 
     def _on_blink(self, onset):
+        self.last_blink_shown = time.perf_counter()
         self.screen.blink(onset)
         last = self._last_blink
         self._last_blink = onset
@@ -193,8 +197,23 @@ class MainWindow:
         return self.preselect or S.next_stage(self.settings.last_stage)
 
     def open_settings(self):
-        from .system import SettingsScreen
+        from .settings import SettingsScreen
         self.go(SettingsScreen(self))
+
+    def go_home(self):
+        self.go(HomeScreen(self))
+
+    def go_select(self):
+        from .select import SelectScreen
+        self.go(SelectScreen(self))
+
+    def go_rest(self):
+        from .rest import RestScreen
+        self.go(RestScreen(self))
+
+    def go_result(self, played):
+        from .result import ResultScreen
+        self.go(ResultScreen(self, played))
 
     def daily(self):
         today = datetime.date.today().isoformat()

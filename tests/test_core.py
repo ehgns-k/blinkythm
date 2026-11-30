@@ -58,6 +58,27 @@ def test_detector_15fps_and_noise_flutter():
     assert closes == []
 
 
+
+def test_detector_learns_small_eyes():
+    """Small or narrow eyes must not count as closed: the open level is learned from the person's own eyes."""
+    from blinkythm.detector import BlinkDetector as BD
+    starts = [3 + 1.7 * k for k in range(30)]
+    for open_level, closed in ((0.95, 0.15), (0.55, 0.12), (0.40, 0.10)):
+        c = []
+        d = BD(lambda o: c.append(o))
+        d.reset_baseline(0.95)                          # starts assuming wide-open eyes
+        for t, e in synth_ear(starts, 30, 56, open_ear=open_level, closed=closed, noise=0.02, seed=3):
+            d.feed(t, e)
+        assert len(c) == 30, (open_level, len(c))
+        assert abs(d.baseline - open_level) < 0.05 and not d.closed
+    # if the open level is ever wrong (eyes stay "closed"), it is learned again within a few seconds
+    d = BD()
+    for i in range(30 * 20):
+        d.feed(i / 30, 0.95)
+    for i in range(30 * 20, 30 * 45):                   # eyes now narrower for good, e.g. tired or squinting
+        d.feed(i / 30, 0.45)
+    assert not d.closed and abs(d.baseline - 0.45) < 0.05
+
 def _smoothed(fps, closed, blink_len, alpha, n=40, noise=0.008, seed=1):
     """Short, shallow blinks passed through exponential smoothing, like landmark trackers produce."""
     starts = [2 + 1.3 * k for k in range(n)]
@@ -254,7 +275,7 @@ def test_assets_present():
     # every music role used by the code has a file
     roles = A.music_manifest()
     used = {"home", "select", "settings", "rest", "jingle_medley"}
-    from blinkythm.game.screens import JINGLES, RESULT_MUSIC
+    from blinkythm.game.result import JINGLES, RESULT_MUSIC
     used |= set(JINGLES) | set(RESULT_MUSIC) | {S.make_stage(k).song for k in S.ORDER}
     for r in used:
         assert r in roles and os.path.isfile(os.path.join(A.music_dir(), roles[r]["file"])), r
@@ -352,6 +373,18 @@ def test_suggest_shift():
 
 
 # --------------------------------------------------------------------- app and windows (drawn without a display)
+def _ui():
+    """All screen classes and constants in one namespace."""
+    import types
+    from blinkythm.game import home, select, play, result, rest, settings, setup
+    return types.SimpleNamespace(
+        HomeScreen=home.HomeScreen, SelectScreen=select.SelectScreen, PlayScreen=play.PlayScreen,
+        InterludeScreen=play.InterludeScreen, INTERLUDE=play.INTERLUDE, ResultScreen=result.ResultScreen,
+        RESULT_MUSIC=result.RESULT_MUSIC, RestScreen=rest.RestScreen, REST_SECONDS=rest.REST_SECONDS,
+        SettingsScreen=settings.SettingsScreen, SetupCameraScreen=setup.SetupCameraScreen,
+        SetupCalibScreen=setup.SetupCalibScreen, SetupFinishScreen=setup.SetupFinishScreen)
+
+
 def _headless_app():
     import tempfile
     os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -372,7 +405,7 @@ def _frames(app, n=3, dt=0.02):
 
 
 def _home(app):
-    from blinkythm.game.screens import HomeScreen
+    HomeScreen = _ui().HomeScreen
     app.settings.first_run_done = True
     app.window.show(HomeScreen(app.window))
     _frames(app)
@@ -389,8 +422,8 @@ def test_window_scale_fits_desktop():
 
 def test_first_run_setup():
     import pygame
-    from blinkythm.game import system as SY
-    from blinkythm.game.screens import HomeScreen
+    SY = _ui()
+    HomeScreen = _ui().HomeScreen
     app = _headless_app()
     try:
         w = app.window
@@ -427,8 +460,8 @@ def test_first_run_setup():
 
 def test_settings_screen():
     import pygame
-    from blinkythm.game import system as SY
-    from blinkythm.game.screens import HomeScreen
+    SY = _ui()
+    HomeScreen = _ui().HomeScreen
     app = _headless_app()
     try:
         w = _home(app)
@@ -449,7 +482,7 @@ def test_settings_screen():
         for _ in range(30):                               # the list scrolls to the last row
             st.key(pygame.K_DOWN)
         _frames(app)
-        assert st.rows[st.sel].label == "Exit Blinkythm" and st.scroll > 0
+        assert st.rows[st.sel].label == "Exit Blinkythm" and st.list.scroll > 0
         st.key(pygame.K_ESCAPE)
         _frames(app, 14)
         assert isinstance(w.screen, HomeScreen)
@@ -460,7 +493,7 @@ def test_settings_screen():
 def test_reminder_popup_opens_game():
     import pygame
     import time
-    from blinkythm.game.screens import HomeScreen
+    HomeScreen = _ui().HomeScreen
     app = _headless_app()
     try:
         w = _home(app)
@@ -486,7 +519,7 @@ def test_reminder_popup_opens_game():
 
 def test_game_screens_render_and_flow():
     import pygame
-    from blinkythm.game import screens as SC
+    SC = _ui()
     app = _headless_app()
     try:
         g = _home(app)
@@ -529,13 +562,19 @@ def test_game_screens_render_and_flow():
 
 def test_medley_and_double_blink():
     import pygame
-    from blinkythm.game import screens as SC
+    SC = _ui()
     app = _headless_app()
     try:
         g = _home(app)
-        # a double blink on the home screen starts the suggested game
+        # right after a screen opens a double blink is ignored (it belongs to the screen before)
         g._on_blink(10.0)
         g._on_blink(10.3)
+        _frames(app, 14)
+        assert isinstance(g.screen, SC.HomeScreen)
+        # after that, a double blink on the home screen starts the suggested game
+        g.screen.t_enter -= 1.0
+        g._on_blink(11.0)
+        g._on_blink(11.3)
         _frames(app, 14)
         assert isinstance(g.screen, SC.PlayScreen)
         g.screen.key(pygame.K_ESCAPE)

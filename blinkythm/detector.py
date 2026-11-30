@@ -11,7 +11,10 @@ CONFIRM_FRAMES = 1      # frames below the threshold needed to accept a blink (f
 MIN_OPEN_GAP = 0.08     # minimum gap after the previous blink (s), filters flutter
 MIN_BLINK = 0.04
 MAX_BLINK = 0.80        # longer closures count as resting the eyes, not blinks
-BASELINE_WINDOW = 30.0
+BASELINE_WINDOW = 20.0  # seconds of signal used to learn the open-eye level
+BASELINE_PCT = 60       # percentile of all frames: blinks are under 10% of the time, so this is "open as usual"
+LEARN_TIME = 1.5        # seconds of signal before blinks are counted (after start or a reset)
+STUCK_CLOSED = 2.0      # "closed" for longer than this means the open level is wrong: learn it again
 HISTORY = 5.0           # seconds of signal kept for the camera check screen
 
 
@@ -32,7 +35,8 @@ class BlinkDetector:
         self.history = deque()           # (t, openness / baseline) for display
         self.marks = deque()             # onset times of detected closings, for display
         self.count = 0                   # closings detected so far
-        self._samples = deque()          # (t, ear) samples while the eye is open
+        self._samples = deque()          # (t, ear) every frame with a face
+        self._learn_from = None          # time learning started; None = not learning
         self._since_base = 0
         self._below = 0
         self._cand_onset = None
@@ -45,9 +49,18 @@ class BlinkDetector:
     def set_sensitivity(self, level):
         self.close_ratio = SENSITIVITY.get(level, CLOSE_RATIO)
 
-    def reset_baseline(self, open_level):
-        self.baseline = open_level
+    def reset_baseline(self, open_level=None):
+        """Forget the learned open level and learn it again from the next frames."""
+        if open_level is not None:
+            self.baseline = open_level
         self._samples.clear()
+        self._learn_from = None
+        self.closed = False
+        self._below = 0
+
+    @property
+    def learning(self):
+        return self._learn_from is None or (self._samples and self._samples[-1][0] - self._learn_from < LEARN_TIME)
 
     @property
     def close_thr(self):
@@ -57,15 +70,19 @@ class BlinkDetector:
     def open_thr(self):
         return self.baseline * OPEN_RATIO
 
-    def _update_baseline(self, t, ear):
+    def _learn(self, t, ear):
+        """Every frame counts: the open level is a percentile of all recent frames, so small or
+        narrow eyes are learned as they are instead of being taken for closed."""
+        if self._learn_from is None:
+            self._learn_from = t
         self._samples.append((t, ear))
         while self._samples and t - self._samples[0][0] > BASELINE_WINDOW:
             self._samples.popleft()
         self._since_base += 1
-        if self._since_base >= 15 and len(self._samples) >= 30:
+        if self.learning or self._since_base >= 10:
             self._since_base = 0
             vals = np.fromiter((e for _, e in self._samples), float)
-            self.baseline = float(np.percentile(vals, 80))
+            self.baseline = max(1e-3, float(np.percentile(vals, BASELINE_PCT)))
 
     def _remember(self, t, ear):
         self.history.append((t, None if ear is None else ear / max(self.baseline, 1e-6)))
@@ -85,13 +102,16 @@ class BlinkDetector:
             self.closed = False
             self._armed = True
             return
+        self._learn(t, ear)
+        if self.learning:
+            self._prev = (t, ear)
+            return
         thr = self.close_thr
         if not self.closed:
             if ear >= thr:
                 self._below = 0
                 self._cand_onset = None
                 self._armed = True
-                self._update_baseline(t, ear)
             elif self._armed:
                 self._below += 1
                 if self._below == 1:
@@ -113,7 +133,15 @@ class BlinkDetector:
                         if self.on_close:
                             self.on_close(self._onset)
         else:
-            if ear > self.open_thr:
+            if t - self._onset > STUCK_CLOSED:
+                # closed far too long while the face is visible: the open level must be wrong
+                vals = np.fromiter((e for _, e in self._samples), float)
+                self.baseline = max(1e-3, float(np.percentile(vals, BASELINE_PCT)))
+                if ear >= self.close_thr:
+                    self.closed = False
+                    self._below = 0
+                    self._last_reopen = t
+            elif ear > self.open_thr:
                 dur = t - self._onset
                 self.closed = False
                 self._below = 0

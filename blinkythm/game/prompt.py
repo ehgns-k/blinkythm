@@ -9,8 +9,10 @@ import pygame
 
 from .. import winenv
 from . import gfx as G
+from . import theme as T
+from .widgets import Button
 
-W, H = 200, 72
+W, H = 280, 72
 TIMEOUT = 90.0
 ARM = 1.2
 
@@ -32,9 +34,10 @@ class PromptWindow:
         self.done = False
         self.hover = None
         snooze = app.settings.snooze_minutes
-        self.buttons = [G.Button("Play", "", self._play, primary=True),
-                        G.Button("In %d min" % snooze, "", self._snooze),
-                        G.Button("Not today", "", self._today)]
+        self.threshold = app.settings.blink_threshold
+        self.buttons = [Button("Take a break", "", self._play, "primary"),
+                        Button("In %d min" % snooze, "", self._snooze, "secondary"),
+                        Button("Not today", "", self._today, "ghost")]
 
     @property
     def armed(self):
@@ -80,22 +83,23 @@ class PromptWindow:
             self._snooze()
             return
         s = self.base
-        s.fill(G.INK)
-        G.panel(s, (0, 0, W, H), (34, 30, 68), G.LAMP)
-        closed = (now - self.t_open) % 3.2 < 0.15
-        self.g.blit_sprite(s, "owl_me_closed" if closed else "owl_me_open", (22, 40), 2)
-        self.g.text(s, "Time to rest your eyes", (42, 5), G.CREAM, "bold")
+        s.fill(T.BG)
+        G.card(s, (0, 0, W, H), T.CARD, T.LINE, shadow=False)
+        pygame.draw.rect(s, T.ACCENT, (1, 1, 3, H - 2))
+        G.ring(s, (24, 22), 12, min(1.0, self.rate / max(1.0, self.threshold)), T.WARN, T.LINE, width=2)
+        G.eye_icon(s, (24, 22), (now - self.t_open) % 3.2 < 0.15, T.WARN, T.CARD)
+        self.g.text(s, "Time to rest your eyes", (44, 6), T.TEXT, "bold")
         self.g.text(s, "%d min on screen, %d blinks/min" % (round(self.minutes), round(self.rate)),
-                    (42, 22), G.FOG, "small")
+                    (44, 23), T.MUTED, "small")
         armed = self.armed
         x = 8
         for i, b in enumerate(self.buttons):
             b.enabled = armed
-            w = self.g.width(b.label, "bold") + 12
-            b.draw_plain(self.g, s, (x, 48, w, 17), i == self.hover and armed)
+            w = self.g.width(b.label, "bold") + 16
+            b.draw(self.g, s, (x, 46, w, 18), i == self.hover and armed)
             x += w + 4
         left = max(0, TIMEOUT - (now - self.t_open))
-        pygame.draw.line(s, G.DUSK, (2, H - 3), (W - 3, H - 3))
-        pygame.draw.line(s, G.HAZE, (2, H - 3), (2 + round((W - 5) * left / TIMEOUT), H - 3))
+        pygame.draw.line(s, T.LINE, (5, H - 3), (W - 3, H - 3))
+        pygame.draw.line(s, T.FAINT, (5, H - 3), (5 + round((W - 8) * left / TIMEOUT), H - 3))
         self.win.get_surface().blit(pygame.transform.scale_by(s, self.scale), (0, 0))
         self.win.flip()
