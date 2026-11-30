@@ -1,4 +1,5 @@
-"""First-run setup (camera, timing, finish). The camera and timing screens also open from Settings."""
+"""First-run setup: camera, your eyes (calibration), timing, finish.
+The camera, eye and timing screens also open from Settings."""
 import math
 import time
 
@@ -36,7 +37,7 @@ class SetupScreen(Screen):
         if self.standalone:
             self.topbar(s, self.heading)
         else:
-            self.topbar(s, "Setup", "%d of 3  ·  %s" % (self.step, self.heading))
+            self.topbar(s, "Setup", "%d of 4  ·  %s" % (self.step, self.heading))
         return self.g.paragraph(s, intro, (T.MARGIN, T.TOPBAR_H + 6), G.BASE_W - 2 * T.MARGIN, T.MUTED) + 4
 
     def sim_note(self, s):
@@ -46,33 +47,23 @@ class SetupScreen(Screen):
 
 # ====================================================================== camera
 class SetupCameraScreen(SetupScreen):
-    """Shows live what the detector sees, so missed blinks are obvious and can be fixed on the spot."""
+    """Pick the camera and make sure your face is found."""
     step = 1
     heading = "Camera"
-    GRAPH = pygame.Rect(118, 52, G.BASE_W - T.MARGIN - 118, 56)
-    COUNTER = (62, 86, 32)
+    RING = (96, 104, 40)
 
     def __init__(self, ctx, state=None, standalone=False):
         super().__init__(ctx, state, standalone)
         self.face_since = None
-        self.start_count = ctx.tracker.detector.count
-        self.last_count = self.start_count
-        self.flash = -10.0
-        rows = [device_row(ctx), sensitivity_row(ctx),
-                Row("Re-learn my eyes", "action", change=self._relearn, note="keep your eyes relaxed")]
-        self.list = ListView(ctx, rows, (self.GRAPH.left, self.GRAPH.bottom + 8, self.GRAPH.width, 3 * ListView.ROW_H))
-        self.list.sel = 1
+        self.list = ListView(ctx, [device_row(ctx)], (178, 96, G.BASE_W - T.MARGIN - 178, ListView.ROW_H))
         if standalone:
             self.buttons = [Button("Done", "Enter", self.back_to_settings, "primary")]
         else:
             self.buttons = [Button("Next", "Enter", self._next, "primary", enabled=False),
                             Button("Later", "Esc", ctx.close, "ghost")]
 
-    def _relearn(self):
-        self.ctx.tracker.detector.reset_baseline()
-
     def _next(self):
-        self.ctx.go(SetupCalibScreen(self.ctx, self.state))
+        self.ctx.go(SetupEyesScreen(self.ctx, self.state))
 
     def key(self, k):
         if k == pygame.K_ESCAPE:
@@ -97,67 +88,230 @@ class SetupCameraScreen(SetupScreen):
                 self.face_since = now
         else:
             self.face_since = None
-        c = tr.detector.count
-        if c != self.last_count:
-            self.last_count = c
-            self.flash = now
         if not self.standalone:
             self.buttons[0].enabled = self.face_since is not None and now - self.face_since > 1.0
 
-    def _graph(self, s, now):
-        g = self.GRAPH
-        det = self.ctx.tracker.detector
-        G.card(s, g)
-
-        def gy(ratio):
-            return g.bottom - 4 - round(max(0.0, min(1.3, ratio)) / 1.3 * (g.height - 8))
-
-        def gx(t):
-            return g.right - 3 - round((now - t) / 5.0 * (g.width - 6))
-
-        for t in list(det.marks):                       # detected blinks
-            x = gx(t)
-            if g.left + 2 < x < g.right - 2:
-                pygame.draw.rect(s, T.ACCENT_SOFT, (x - 1, g.top + 2, 3, g.height - 4))
-        ty = gy(det.close_ratio)                        # below this line counts as closed
-        for x in range(g.left + 3, g.right - 3, 4):
-            pygame.draw.line(s, T.FAINT, (x, ty), (x + 1, ty))
-        oy = gy(1.0)                                    # your usual open level
-        pygame.draw.line(s, T.LINE, (g.left + 3, oy), (g.right - 4, oy))
-        pts = [(gx(t), gy(r)) for t, r in list(det.history) if r is not None and gx(t) > g.left + 2]
-        if len(pts) > 1:
-            pygame.draw.lines(s, T.ACCENT, False, pts)
-        self.g.text(s, "closed below this line", (g.left + 5, ty + 1), T.FAINT, "small")
-        if det.learning:
-            self.g.text(s, "Learning your eyes...", (g.left + 5, g.top + 3), T.MUTED, "small")
-
     def draw(self, s, now):
-        self.frame(s, "Blink a few times at your normal pace. Each blink should add one to the counter. "
-                      "If some are missed, raise the sensitivity.")
+        self.frame(s, "Blinkythm watches your eyes through the webcam. Video stays on this computer and is "
+                      "never saved or sent. Sit facing the screen in good light.")
         tr = self.ctx.tracker
-        cx, cy, r = self.COUNTER
-        hot = now - self.flash < 0.3
-        G.ring(s, (cx, cy), r, 1.0, T.ACCENT if hot else T.LINE, T.LINE, width=3)
-        self.g.text(s, str(tr.detector.count - self.start_count), (cx, cy - 4), T.ACCENT_DARK if hot else T.TEXT,
-                    "bold", "center", scale=2)
-        self.g.text(s, "blinks", (cx, cy + 12), T.MUTED, "small", "midtop")
-        self._graph(s, now)
+        face = tr.face_visible and not tr.error
+        cx, cy, r = self.RING
+        G.ring(s, (cx, cy), r, 1.0 if face else 0.0, T.ACCENT, T.LINE, width=4)
+        G.eye_icon(s, (cx, cy - 6), tr.eye_closed, T.ACCENT if face else T.FAINT, T.BG)
+        self.g.text(s, "Face found" if face else "Looking...", (cx, cy + 6), T.ACCENT_DARK if face else T.MUTED,
+                    "small", "midtop")
         self.list.draw(self.g, s)
         msg, col = camera_text(tr, self.ctx.sim)
         if not tr.error and not self.ctx.sim:
-            msg = "%s  ·  %s  ·  %d fps" % (msg, tr.source or "starting", round(tr.fps))
-        if not tr.face_visible and not tr.error:
-            msg, col = "Face not visible: sit facing the camera in good light.", T.WARN
-        self.g.text(s, msg[:60], (T.MARGIN, self.list.rect.bottom + 4), col, "small")
+            msg = "%s  ·  %d fps" % (msg, round(tr.fps))
+        self.g.paragraph(s, msg, (182, 118), G.BASE_W - T.MARGIN - 182, col)
+        if not face and not tr.error:
+            self.g.paragraph(s, "If your face is not found, check the lighting or pick another camera.",
+                             (182, 140), G.BASE_W - T.MARGIN - 182, T.MUTED)
         self.sim_note(s)
         self.footer(s)
+
+
+def draw_eye_graph(gfx, s, g, det, now):
+    """Live eye openness over the last 5 s, the 'closed' line and a band for every detected blink."""
+    G.card(s, g)
+
+    def gy(v):                                   # -0.1 .. 1.3 on the 0 (closed) .. 1 (open) scale
+        return g.bottom - 4 - round((max(-0.1, min(1.3, v)) + 0.1) / 1.4 * (g.height - 8))
+
+    def gx(t):
+        return g.right - 3 - round((now - t) / 5.0 * (g.width - 6))
+
+    for t in list(det.marks):
+        x = gx(t)
+        if g.left + 2 < x < g.right - 2:
+            pygame.draw.rect(s, T.ACCENT_SOFT, (x - 1, g.top + 2, 3, g.height - 4))
+    ty = gy(det.threshold_share)
+    for x in range(g.left + 3, g.right - 3, 4):
+        pygame.draw.line(s, T.FAINT, (x, ty), (x + 1, ty))
+    pts = [(gx(t), gy(v)) for t, v in list(det.history) if v is not None and gx(t) > g.left + 2]
+    if len(pts) > 1:
+        pygame.draw.lines(s, T.ACCENT, False, pts)
+    gfx.text(s, "Below the dotted line = closed", (g.left + 5, g.top + 3), T.FAINT, "small")
+
+
+# ====================================================================== your eyes
+class SetupEyesScreen(SetupScreen):
+    """Guided eye calibration: open for 3 s, closed for 3 s, then a blink check. Saved to a file."""
+    step = 2
+    heading = "Your eyes"
+    OPEN_S, CLOSE_S, CLOSE_SETTLE = 3.0, 3.0, 0.8
+    RING = (96, 106, 40)
+
+    def __init__(self, ctx, state=None, standalone=False):
+        super().__init__(ctx, state, standalone)
+        self.phase = "intro"
+        self.t_phase = 0.0
+        self.open_samples, self.closed_samples = [], []
+        self.levels = None
+        self.reason = None
+        self.start_count = ctx.tracker.detector.count
+        self.list = ListView(ctx, [sensitivity_row(ctx)], (178, 132, G.BASE_W - T.MARGIN - 178, ListView.ROW_H))
+        self._set_buttons()
+
+    def _set_buttons(self):
+        back = Button("Back", "Esc", self._back, "ghost")
+        if self.phase == "intro":
+            self.buttons = [Button("Start", "Enter", self._start, "primary"), back]
+        elif self.phase in ("open", "close"):
+            self.buttons = [Button("Cancel", "Esc", self._cancel, "ghost")]
+        elif self.phase == "failed":
+            self.buttons = [Button("Try again", "Enter", self._start, "primary"), back]
+        else:
+            self.buttons = [Button("Save", "Enter", self._save, "primary"),
+                            Button("Redo", "R", self._start, "secondary"), back]
+        self.focus = 0
+
+    def _go(self, phase):
+        self.phase = phase
+        self.t_phase = time.perf_counter()
+        self._set_buttons()
+
+    def _start(self):
+        self.open_samples, self.closed_samples = [], []
+        self.start_count = self.ctx.tracker.detector.count
+        self._go("open")
+
+    def _cancel(self):
+        self._restore()
+        self._go("intro")
+
+    def _restore(self):
+        """Back to the saved calibration (or none) if this one is not kept."""
+        from .. import eyecal
+        tr = self.ctx.tracker
+        levels = eyecal.get(tr.source) if tr.source else None
+        if levels:
+            tr.detector.set_levels(*levels)
+        elif tr.detector.calibrated:
+            tr.detector.clear_levels()
+
+    def _back(self):
+        self._restore()
+        if self.standalone:
+            self.back_to_settings()
+        else:
+            self.ctx.go(SetupCameraScreen(self.ctx, self.state))
+
+    def _save(self):
+        from .. import eyecal
+        tr = self.ctx.tracker
+        eyecal.save(tr.source or "unknown", *self.levels, camera_index=self.ctx.settings.camera_index)
+        self.ctx.sound("ui_ok")
+        if self.standalone:
+            self.back_to_settings()
+        else:
+            self.ctx.go(SetupCalibScreen(self.ctx, self.state))
+
+    def key(self, k):
+        if k == pygame.K_ESCAPE:
+            self.press(len(self.buttons) - 1)
+            return True
+        if k == pygame.K_r and self.phase == "verify":
+            self.press(1)
+            return True
+        if k in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.press(0)
+            return True
+        if self.phase == "verify":
+            return self.list.key(k)
+        return False
+
+    def hover(self, pos):
+        if self.phase == "verify":
+            self.list.hover(pos)
+        super().hover(pos)
+
+    def click(self, pos, right=False):
+        if self.phase == "verify" and self.list.click(pos, right):
+            return True
+        return super().click(pos, right)
+
+    def update(self, now):
+        tr = self.ctx.tracker
+        el = now - self.t_phase
+        ear = tr.detector.ear if (tr.face_visible and not tr.error) else None
+        if self.phase == "open":
+            if ear is not None and el > 0.5:
+                self.open_samples.append(ear)
+            if el >= self.OPEN_S:
+                self.ctx.audio.play_sfx("count_accent")      # cue: close now (you will not be looking)
+                self._go("close")
+        elif self.phase == "close":
+            if ear is not None and el > self.CLOSE_SETTLE:
+                self.closed_samples.append(ear)
+            if el >= self.CLOSE_S:
+                self.ctx.audio.play_sfx("ship_bell")         # chime: open again
+                from .. import eyecal
+                o, c, reason = eyecal.check(self.open_samples, self.closed_samples)
+                if reason:
+                    self.reason = reason
+                    self._go("failed")
+                else:
+                    self.levels = (o, c)
+                    tr.detector.set_levels(o, c)
+                    self.start_count = tr.detector.count
+                    self._go("verify")
+
+    def enter(self):
+        super().enter()
+        self.ctx.audio.prepare(["count_accent", "ship_bell"])
+
+    def draw(self, s, now):
+        intro = {
+            "intro": "Blinkythm needs to know how your eyes look open and closed. You will keep them open for "
+                     "3 seconds, then close them until you hear a chime. Sit as you normally do.",
+            "open": "Keep your eyes open and relaxed. Look at the dot, the way you usually look at the screen.",
+            "close": "Close your eyes gently. Open them when you hear the chime.",
+            "failed": self.reason or "",
+            "verify": "Blink a few times at your normal pace. Each blink should add one to the counter. "
+                      "If some are missed, raise the sensitivity.",
+        }[self.phase]
+        self.frame(s, intro)
+        tr = self.ctx.tracker
+        cx, cy, r = self.RING
+        el = now - self.t_phase
+        if self.phase in ("open", "close"):
+            total = self.OPEN_S if self.phase == "open" else self.CLOSE_S
+            G.ring(s, (cx, cy), r, min(1.0, el / total), T.ACCENT, T.LINE, width=4)
+            if self.phase == "open":
+                pygame.draw.circle(s, T.ACCENT, (cx, cy), 4)
+                self.g.text(s, "Eyes open", (cx, cy + r + 8), T.TEXT, "bold", "midtop")
+            else:
+                G.eye_icon(s, (cx, cy), True, T.ACCENT, T.BG)
+                self.g.text(s, "Eyes closed", (cx, cy + r + 8), T.TEXT, "bold", "midtop")
+            self.g.text(s, "%d" % max(1, int(total - el) + 1), (G.BASE_W - 80, cy - 10), T.FAINT, "bold", "center", scale=3)
+        elif self.phase == "verify":
+            n = tr.detector.count - self.start_count
+            G.ring(s, (cx, cy), r, 1.0, T.ACCENT, T.LINE, width=3)
+            self.g.text(s, str(n), (cx, cy - 4), T.TEXT, "bold", "center", scale=2)
+            self.g.text(s, "blinks", (cx, cy + 12), T.MUTED, "small", "midtop")
+            draw_eye_graph(self.g, s, pygame.Rect(178, 62, G.BASE_W - T.MARGIN - 178, 62), tr.detector, now)
+            self.list.draw(self.g, s)
+        else:
+            G.ring(s, (cx, cy), r, 0.0, T.ACCENT, T.LINE, width=4)
+            G.eye_icon(s, (cx, cy), tr.eye_closed, T.WARN if self.phase == "failed" else T.MUTED, T.BG)
+            if self.phase == "intro" and tr.detector.calibrated and not self.levels:
+                self.g.text(s, "Your eyes are already calibrated. Start to do it again.", (178, 100), T.MUTED, "small")
+        self.sim_note(s)
+        self.footer(s)
+
+    def sim_note(self, s):
+        if self.ctx.sim:
+            self.g.text(s, "Test: hold Space = closed", (T.MARGIN, FOOTER_Y + 4), T.WARN, "small")
 
 
 # ====================================================================== timing
 class SetupCalibScreen(SetupScreen):
     """Blink along to a steady beat for as long as you like; the offset settles as blinks come in."""
     music = None                       # only the metronome
-    step = 2
+    step = 3
     heading = "Timing"
     RING = (150, 112, 38)              # centre x, centre y, radius
 
@@ -174,7 +328,7 @@ class SetupCalibScreen(SetupScreen):
                             reset, Button("Back", "Esc", self.back_to_settings, "ghost")]
         else:
             self.buttons = [Button("Next", "Enter", self._next, "primary", enabled=not ctx.audio.ok),
-                            reset, Button("Back", "Esc", lambda: ctx.go(SetupCameraScreen(ctx, self.state)), "ghost")]
+                            reset, Button("Back", "Esc", lambda: ctx.go(SetupEyesScreen(ctx, self.state)), "ghost")]
 
     def enter(self):
         super().enter()
@@ -304,7 +458,7 @@ class SetupCalibScreen(SetupScreen):
 
 # ====================================================================== finish
 class SetupFinishScreen(SetupScreen):
-    step = 3
+    step = 4
     heading = "Done"
 
     def __init__(self, ctx, state=None, standalone=False):

@@ -5,7 +5,9 @@ import numpy as np
 
 DEFAULT_OPEN_EAR = 0.28
 CLOSE_RATIO = 0.72      # below 72% of normal openness = closing (Normal sensitivity)
-SENSITIVITY = {0: 0.62, 1: 0.72, 2: 0.78}     # Low, Normal, High: close ratio
+SENSITIVITY = {0: 0.62, 1: 0.72, 2: 0.78}     # Low, Normal, High: close ratio (no calibration)
+# With a calibration (your measured open and closed levels), closing starts this far from closed to open.
+CAL_SENSITIVITY = {0: 0.35, 1: 0.50, 2: 0.62}
 OPEN_RATIO = 0.85       # above 85% = open again
 CONFIRM_FRAMES = 1      # frames below the threshold needed to accept a blink (fast blinks can be a single frame)
 MIN_OPEN_GAP = 0.08     # minimum gap after the previous blink (s), filters flutter
@@ -31,7 +33,9 @@ class BlinkDetector:
         self.on_blink = on_blink
         self.closed = False
         self.close_ratio = CLOSE_RATIO
+        self.sensitivity = 1
         self.baseline = open_level
+        self.levels = None               # (open, closed) from an eye calibration; None = learn on the fly
         self.history = deque()           # (t, openness / baseline) for display
         self.marks = deque()             # onset times of detected closings, for display
         self.count = 0                   # closings detected so far
@@ -47,7 +51,37 @@ class BlinkDetector:
         self.ear = None
 
     def set_sensitivity(self, level):
+        self.sensitivity = level
         self.close_ratio = SENSITIVITY.get(level, CLOSE_RATIO)
+
+    def set_levels(self, open_level, closed_level):
+        """Use measured open and closed levels (from the eye calibration). Nothing is learned after this."""
+        self.levels = (float(open_level), float(closed_level))
+        self.baseline = float(open_level)
+        self.closed = False
+        self._below = 0
+
+    def clear_levels(self):
+        self.levels = None
+        self.reset_baseline()
+
+    @property
+    def calibrated(self):
+        return self.levels is not None
+
+    @property
+    def threshold_share(self):
+        """Where closing starts, as a share of the way from closed (0) to open (1)."""
+        if self.levels:
+            return CAL_SENSITIVITY.get(self.sensitivity, 0.5)
+        return self.close_ratio
+
+    def norm(self, ear):
+        """Eye openness on a 0 (closed) .. 1 (open as usual) scale, for display."""
+        if self.levels:
+            o, c = self.levels
+            return (ear - c) / max(o - c, 1e-6)
+        return ear / max(self.baseline, 1e-6)
 
     def reset_baseline(self, open_level=None):
         """Forget the learned open level and learn it again from the next frames."""
@@ -60,14 +94,23 @@ class BlinkDetector:
 
     @property
     def learning(self):
+        if self.levels:
+            return False
         return self._learn_from is None or (self._samples and self._samples[-1][0] - self._learn_from < LEARN_TIME)
 
     @property
     def close_thr(self):
+        if self.levels:
+            o, c = self.levels
+            return c + self.threshold_share * (o - c)
         return self.baseline * self.close_ratio
 
     @property
     def open_thr(self):
+        if self.levels:
+            o, c = self.levels
+            f = self.threshold_share
+            return c + (f + 0.5 * (1 - f)) * (o - c)      # halfway between the threshold and open
         return self.baseline * OPEN_RATIO
 
     def _learn(self, t, ear):
@@ -85,7 +128,7 @@ class BlinkDetector:
             self.baseline = max(1e-3, float(np.percentile(vals, BASELINE_PCT)))
 
     def _remember(self, t, ear):
-        self.history.append((t, None if ear is None else ear / max(self.baseline, 1e-6)))
+        self.history.append((t, None if ear is None else self.norm(ear)))
         while self.history and t - self.history[0][0] > HISTORY:
             self.history.popleft()
         while self.marks and t - self.marks[0] > HISTORY:
@@ -102,7 +145,8 @@ class BlinkDetector:
             self.closed = False
             self._armed = True
             return
-        self._learn(t, ear)
+        if not self.levels:
+            self._learn(t, ear)
         if self.learning:
             self._prev = (t, ear)
             return
@@ -133,7 +177,7 @@ class BlinkDetector:
                         if self.on_close:
                             self.on_close(self._onset)
         else:
-            if t - self._onset > STUCK_CLOSED:
+            if not self.levels and t - self._onset > STUCK_CLOSED:
                 # closed far too long while the face is visible: the open level must be wrong
                 vals = np.fromiter((e for _, e in self._samples), float)
                 self.baseline = max(1e-3, float(np.percentile(vals, BASELINE_PCT)))

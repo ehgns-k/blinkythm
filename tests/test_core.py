@@ -382,16 +382,18 @@ def _ui():
         InterludeScreen=play.InterludeScreen, INTERLUDE=play.INTERLUDE, ResultScreen=result.ResultScreen,
         RESULT_MUSIC=result.RESULT_MUSIC, RestScreen=rest.RestScreen, REST_SECONDS=rest.REST_SECONDS,
         SettingsScreen=settings.SettingsScreen, SetupCameraScreen=setup.SetupCameraScreen,
-        SetupCalibScreen=setup.SetupCalibScreen, SetupFinishScreen=setup.SetupFinishScreen)
+        SetupEyesScreen=setup.SetupEyesScreen, SetupCalibScreen=setup.SetupCalibScreen,
+        SetupFinishScreen=setup.SetupFinishScreen)
 
 
-def _headless_app():
+def _headless_app(keep_config=False):
     import tempfile
     os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
     os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
-    cfg = tempfile.mkdtemp()
-    os.environ["XDG_CONFIG_HOME"] = cfg         # keep test settings away from the real ones
-    os.environ["APPDATA"] = cfg
+    if not keep_config:
+        cfg = tempfile.mkdtemp()
+        os.environ["XDG_CONFIG_HOME"] = cfg     # keep test settings away from the real ones
+        os.environ["APPDATA"] = cfg
     from blinkythm.app import App
     app = App(sim=True, window_size=(768, 432), tray=False)
     return app
@@ -422,22 +424,46 @@ def test_window_scale_fits_desktop():
 
 def test_first_run_setup():
     import pygame
+    import time
+    from blinkythm import eyecal
     SY = _ui()
     HomeScreen = _ui().HomeScreen
     app = _headless_app()
     try:
         w = app.window
         _frames(app)
+        # 1. camera
         assert w.visible and isinstance(w.screen, SY.SetupCameraScreen)
         assert not w.screen.buttons[0].enabled            # waits until a face has been seen for a moment
-        w.screen.key(pygame.K_RIGHT)                      # sensitivity row is selected first
-        assert app.settings.blink_sensitivity == 2 and app.tracker.detector.close_ratio == 0.78
-        w.screen.key(pygame.K_LEFT)
         w.screen.face_since = 0.0
         _frames(app, 2)
         assert w.screen.buttons[0].enabled
         w.screen.key(pygame.K_RETURN)
         _frames(app, 14)
+        # 2. your eyes: open for a while, then closed (Space held in test mode), then save
+        eyes = w.screen
+        assert isinstance(eyes, SY.SetupEyesScreen) and eyes.phase == "intro" and w.busy
+        assert app.tracker.needs_calibration
+        eyes.key(pygame.K_RETURN)
+        assert eyes.phase == "open"
+        eyes.t_phase = time.perf_counter() - 0.6
+        _frames(app, 30, 0.01)
+        eyes.t_phase -= eyes.OPEN_S
+        _frames(app, 1)
+        assert eyes.phase == "close" and len(eyes.open_samples) >= 20
+        app.tracker.hold(True)
+        time.sleep(0.1)                                   # the test tracker updates the signal at 30 Hz
+        eyes.t_phase = time.perf_counter() - eyes.CLOSE_SETTLE - 0.1
+        _frames(app, 20, 0.01)
+        app.tracker.hold(False)
+        eyes.t_phase -= eyes.CLOSE_S
+        _frames(app, 1)
+        assert eyes.phase == "verify", eyes.reason
+        assert eyes.levels == (1.0, 0.2) and app.tracker.detector.calibrated
+        eyes.key(pygame.K_RETURN)                         # save and continue
+        _frames(app, 14)
+        assert eyecal.get("test mode") == (1.0, 0.2)
+        # 3. timing
         cal = w.screen
         assert isinstance(cal, SY.SetupCalibScreen) and cal.cal is not None
         assert w.busy                                     # calibration blinks stay out of the statistics
@@ -449,6 +475,7 @@ def test_first_run_setup():
         assert cal.buttons[0].enabled
         cal.key(pygame.K_RETURN)
         _frames(app, 14)
+        # 4. done
         assert isinstance(w.screen, SY.SetupFinishScreen)
         w.screen.key(pygame.K_RETURN)
         _frames(app, 14)
@@ -456,6 +483,35 @@ def test_first_run_setup():
         assert app.settings.first_run_done and abs(app.settings.latency_offset - 0.15) < 0.02
     finally:
         app.shutdown()
+    # the calibration file is used again on the next start, without calibrating
+    app = _headless_app(keep_config=True)
+    try:
+        _frames(app, 3)
+        time.sleep(0.1)
+        assert app.tracker.detector.levels == (1.0, 0.2) and not app.tracker.needs_calibration
+    finally:
+        app.shutdown()
+
+
+def test_eye_calibration_check():
+    from blinkythm import eyecal
+    o, c, why = eyecal.check([0.55] * 30, [0.12] * 20)
+    assert (o, c, why) == (0.55, 0.12, None)
+    assert eyecal.check([0.55] * 30, [0.50] * 20)[2]          # open and closed too similar
+    assert eyecal.check([0.55] * 5, [0.12] * 20)[2]           # too few frames with a face
+
+
+def test_calibrated_detector_uses_fixed_levels():
+    """With calibrated levels the threshold sits between closed and open and never drifts."""
+    from blinkythm.detector import BlinkDetector as BD
+    starts = [3 + 1.7 * k for k in range(30)]
+    c = []
+    d = BD(lambda o: c.append(o))
+    d.set_levels(0.55, 0.12)                                  # small eyes, measured in setup
+    for t, e in synth_ear(starts, 30, 56, open_ear=0.55, closed=0.12, noise=0.02, seed=3):
+        d.feed(t, e)
+    assert len(c) == 30 and d.levels == (0.55, 0.12) and abs(d.close_thr - (0.12 + 0.5 * 0.43)) < 1e-9
+    assert abs(d.norm(0.55) - 1.0) < 1e-9 and abs(d.norm(0.12)) < 1e-9
 
 
 def test_settings_screen():

@@ -99,16 +99,16 @@ def build_lighthouse():
 # --------------------------------------------------------------------- Owl Choir
 # (section, bar, start beat in bar, gap). First owl at s, second at s+d, the player at s+2d.
 OWL_PHRASES = [
-    (0, 0, 0, 1), (0, 1, 0, 1), (0, 2, 1, 1), (0, 3, 0, 1),
-    (1, 4, 0, 0.5), (1, 4, 2, 0.5), (1, 5, 1, 0.5), (1, 6, 0, 0.5), (1, 6, 2, 0.5), (1, 7, 1, 0.5),
-    (2, 8, 0, 1.5), (2, 9, 0, 2), (2, 10, 1, 1), (2, 11, 0, 1.5),
-    (3, 12, 0, 1), (3, 12, 2.5, 0.5), (3, 13, 0, 0.5), (3, 13, 1.5, 1),
+    (0, 0, 0, 1), (0, 1, 0, 1), (0, 2, 1, 1),
+    (1, 3, 0, 0.5), (1, 3, 2, 0.5), (1, 4, 1, 0.5), (1, 5, 0, 0.5), (1, 5, 2, 0.5), (1, 6, 1, 0.5),
+    (2, 7, 0, 1.5), (2, 8, 0, 2), (2, 9, 1, 1), (2, 10, 0, 1.5),
+    (3, 11, 0, 1), (3, 11, 2.5, 0.5), (3, 12, 0, 0.5), (3, 12, 1.5, 1),
 ]
 
 
 def build_owls():
     st = Stage(
-        key="owls", title="Owl Choir", style="Continue", bpm=song_bpm("stage_owls", 87), song="stage_owls",
+        key="owls", title="Owl Choir", style="Continue", bpm=song_bpm("stage_owls", 80), song="stage_owls",
         hit_sound="hoot_me",
         howto=[
             "Three owls on a branch close their eyes and hoot in turn. You are the blue one on the right.",
@@ -138,7 +138,7 @@ PHOTO_BELLS = (
 
 def build_photo():
     st = Stage(
-        key="photo", title="Blink Studio", style="2 beats later", bpm=song_bpm("stage_photo", 102), song="stage_photo",
+        key="photo", title="Blink Studio", style="2 beats later", bpm=song_bpm("stage_photo", 96), song="stage_photo",
         hit_sound="shutter",
         howto=[
             "When a customer rings the desk bell, blink exactly 2 beats later to take the photo.",

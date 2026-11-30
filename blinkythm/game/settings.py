@@ -58,7 +58,7 @@ class SettingsScreen(Screen):
     def __init__(self, ctx):
         super().__init__(ctx)
         c, s = ctx, ctx.settings
-        from .setup import SetupCalibScreen, SetupCameraScreen
+        from .setup import SetupCalibScreen, SetupCameraScreen, SetupEyesScreen
 
         def volume():
             c.audio.set_volume(s.volume)
@@ -79,6 +79,8 @@ class SettingsScreen(Screen):
             Row("Camera", "head"),
             device_row(c),
             sensitivity_row(c),
+            Row("Calibrate my eyes", "action", change=lambda: c.go(SetupEyesScreen(c, standalone=True)),
+                show=lambda: "done" if c.tracker.detector.calibrated else "not done"),
             Row("Check the camera", "action", change=lambda: c.go(SetupCameraScreen(c, standalone=True))),
             Row("Game", "head"),
             num_row(s, "Volume", "volume", 0, 100, 10, "%d%%", scale=100.0, after=volume),

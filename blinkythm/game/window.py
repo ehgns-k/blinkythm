@@ -90,8 +90,8 @@ class MainWindow:
     @property
     def busy(self):
         """True while blinks are deliberate (playing or calibrating), so they stay out of the statistics."""
-        from .setup import SetupCalibScreen
-        return self.visible and isinstance(self.screen, (PlayScreen, InterludeScreen, SetupCalibScreen))
+        from .setup import SetupCalibScreen, SetupEyesScreen
+        return self.visible and isinstance(self.screen, (PlayScreen, InterludeScreen, SetupCalibScreen, SetupEyesScreen))
 
     def open_game(self, stage=None, from_prompt=False):
         self.preselect = stage
@@ -144,8 +144,11 @@ class MainWindow:
                 self.toggle_fullscreen()
             elif ev.key == pygame.K_SPACE and self.sim:
                 self.tracker.press()
+                self.tracker.hold(True)
             elif self._next is None:
                 self.screen.key(ev.key)
+        elif t == pygame.KEYUP and ev.key == pygame.K_SPACE and self.sim:
+            self.tracker.hold(False)
         elif t == pygame.MOUSEMOTION:
             self.screen.hover(self.presenter.to_base(ev.pos))
         elif t == pygame.MOUSEBUTTONDOWN and ev.button in (1, 3) and self._next is None:
@@ -199,6 +202,10 @@ class MainWindow:
     def open_settings(self):
         from .settings import SettingsScreen
         self.go(SettingsScreen(self))
+
+    def calibrate_eyes(self):
+        from .setup import SetupEyesScreen
+        self.go(SetupEyesScreen(self, standalone=True))
 
     def go_home(self):
         self.go(HomeScreen(self))

@@ -84,6 +84,19 @@ class BaseTracker:
     def set_sensitivity(self, level):
         self.detector.set_sensitivity(level)
 
+    def apply_calibration(self):
+        """Use the saved eye calibration for the current signal source, if there is one."""
+        from . import eyecal
+        levels = eyecal.get(self.source) if self.source else None
+        if levels:
+            self.detector.set_levels(*levels)
+        return levels is not None
+
+    @property
+    def needs_calibration(self):
+        """True once the camera runs and no eye calibration exists for its signal source."""
+        return bool(self.source) and not self.error and not self.detector.calibrated
+
     @property
     def fps(self):
         return 1.0 / max(self.frame_dt, 1e-3)
@@ -159,12 +172,13 @@ class CameraTracker(BaseTracker):
         mesh = None
         if landmarker is not None:
             self.source = "blink scores"
-            self.detector.reset_baseline()
         else:
             self.source = "landmarks"
             mesh = mp.solutions.face_mesh.FaceMesh(
                 max_num_faces=1, refine_landmarks=True,
                 min_detection_confidence=0.5, min_tracking_confidence=0.5)
+        self.detector.reset_baseline()
+        self.apply_calibration()
         t_start = time.perf_counter()
         last_ms = -1
         last_proc = 0.0
@@ -230,6 +244,7 @@ class SimTracker(BaseTracker):
         self._stop = threading.Event()
         self._thread = None
         self._close_until = 0.0
+        self._held = False
 
     def start(self):
         self._stop.clear()
@@ -251,9 +266,13 @@ class SimTracker(BaseTracker):
         self._on_close(now + self._latency)
         self._on_blink(now, 0.12)
 
+    def hold(self, down):
+        """Space held down keeps the eyes closed (used for the eye calibration in test mode)."""
+        self._held = down
+
     @property
     def eye_closed(self):
-        return time.perf_counter() < self._close_until
+        return self._held or time.perf_counter() < self._close_until
 
     @property
     def ear_ratio(self):
@@ -261,10 +280,13 @@ class SimTracker(BaseTracker):
 
     def _run(self):
         self.source = "test mode"
+        self.apply_calibration()
         while not self._stop.is_set():
             t = time.perf_counter()
             self.monitor.on_frame(t, True)
             v = 0.2 if self.eye_closed else 1.0
-            self.detector._learn(t, v)
+            self.detector.ear = v
+            if not self.detector.calibrated:
+                self.detector._learn(t, v)
             self.detector._remember(t, v)
             time.sleep(1 / 30)

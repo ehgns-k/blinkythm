@@ -44,6 +44,8 @@ class HomeScreen(Screen):
             self.press(2)
         elif k == pygame.K_ESCAPE:
             self.press(3)
+        elif k == pygame.K_c and self.ctx.tracker.needs_calibration:
+            self.ctx.calibrate_eyes()
         else:
             return super().key(k)
         return True
@@ -65,6 +67,8 @@ class HomeScreen(Screen):
         else:
             self.g.text(s, "%d" % round(rate), (cx, cy - 10), T.TEXT, "bold", "center", scale=3)
         self.g.text(s, "blinks / min", (cx, cy + 13), T.MUTED, "small", "midtop")
+        if self.ctx.tracker.needs_calibration:
+            head, detail, col = "Eyes not calibrated", "Press C to calibrate (10 seconds).", T.WARN
         self.g.text(s, head, (cx, cy + r + 10), col if rate is not None else T.TEXT, "bold", "midtop")
         self.g.text(s, detail, (cx, cy + r + 26), T.MUTED, "small", "midtop")
 

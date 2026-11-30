@@ -27,6 +27,7 @@ SR = 44100
 FR = 100.0                                    # onset envelope rate (frames per second)
 RMS_TARGET_DB = {"stage": -21.0, "bgm": -21.0, "jingle": -18.0}
 STAGE_KEEP_BEATS = 80                         # game songs are trimmed to this many beats after the downbeat
+BGM_MAX_SECONDS = 90.0                        # looping background music is cut here and faded out
 
 
 def load(path):
@@ -166,6 +167,10 @@ def main(argv):
                 info.update(analyse_stage(y, info["target_bpm"]))
             end = info["first_downbeat"] + STAGE_KEEP_BEATS * 60.0 / info["bpm"]
             y = y[: int(min(len(y), end * SR))]
+        if kind == "bgm" and len(y) > BGM_MAX_SECONDS * SR:
+            y = y[: int(BGM_MAX_SECONDS * SR)].copy()
+            fade = int(3.0 * SR)
+            y[-fade:] *= np.linspace(1, 0, fade)[:, None]
         y, gain = normalise(y, kind)
         info["gain_db"] = gain
         info["seconds"] = round(len(y) / SR, 2)
