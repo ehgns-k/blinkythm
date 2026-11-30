@@ -1,0 +1,118 @@
+{
+  "about": "Which piece plays where. All music is public domain (CC0); see SOURCES.md. Sources are WAV files in the folder given to tools/import_music.py. Edit 'source' and re-run the tool to swap a piece.",
+  "roles": {
+    "stage_lighthouse": {
+      "source": "Meditating Beat.wav",
+      "kind": "stage",
+      "target_bpm": 92,
+      "bpm": 92.002,
+      "first_downbeat": 0.6375,
+      "grid_strength": 0.29,
+      "drift_ms": 0.8,
+      "gain_db": -1.9,
+      "seconds": 52.81,
+      "file": "stage_lighthouse.ogg"
+    },
+    "stage_owls": {
+      "source": "Pond.wav",
+      "kind": "stage",
+      "target_bpm": 80,
+      "bpm": 80.0,
+      "first_downbeat": 0.3229,
+      "grid_strength": 0.292,
+      "drift_ms": 0.0,
+      "gain_db": -0.09,
+      "seconds": 60.32,
+      "file": "stage_owls.ogg"
+    },
+    "stage_photo": {
+      "source": "Funshine.wav",
+      "kind": "stage",
+      "target_bpm": 96,
+      "bpm": 96.001,
+      "first_downbeat": 2.1725,
+      "grid_strength": 0.46,
+      "drift_ms": 1.6,
+      "gain_db": -8.56,
+      "seconds": 52.17,
+      "file": "stage_photo.ogg"
+    },
+    "home": {
+      "source": "Study and Relax.wav",
+      "kind": "bgm",
+      "gain_db": -0.57,
+      "seconds": 90.0,
+      "file": "home.ogg"
+    },
+    "select": {
+      "source": "Hippety Hop.wav",
+      "kind": "bgm",
+      "gain_db": -6.24,
+      "seconds": 90.0,
+      "file": "select.ogg"
+    },
+    "settings": {
+      "source": "Infinite Peace.wav",
+      "kind": "bgm",
+      "gain_db": 10.94,
+      "seconds": 76.07,
+      "file": "settings.ogg"
+    },
+    "rest": {
+      "source": "River Meditation.wav",
+      "kind": "bgm",
+      "gain_db": -4.66,
+      "seconds": 90.0,
+      "file": "rest.ogg"
+    },
+    "result_great": {
+      "source": "Celebration.wav",
+      "kind": "bgm",
+      "gain_db": -6.21,
+      "seconds": 90.0,
+      "file": "result_great.ogg"
+    },
+    "result_good": {
+      "source": "Ukulele Song.wav",
+      "kind": "bgm",
+      "gain_db": -1.81,
+      "seconds": 90.0,
+      "file": "result_good.ogg"
+    },
+    "result_try": {
+      "source": "Slice of Life.wav",
+      "kind": "bgm",
+      "gain_db": -8.27,
+      "seconds": 90.0,
+      "file": "result_try.ogg"
+    },
+    "jingle_great": {
+      "source": "jingle_victory.wav",
+      "kind": "jingle",
+      "gain_db": -1.62,
+      "seconds": 5.0,
+      "file": "jingle_great.ogg"
+    },
+    "jingle_good": {
+      "source": "jingle_happy_ending.wav",
+      "kind": "jingle",
+      "gain_db": -0.55,
+      "seconds": 6.0,
+      "file": "jingle_good.ogg"
+    },
+    "jingle_try": {
+      "source": "jingle_distant_flute.wav",
+      "kind": "jingle",
+      "gain_db": 8.67,
+      "seconds": 6.0,
+      "file": "jingle_try.ogg"
+    },
+    "jingle_medley": {
+      "source": "jingle_level_start.wav",
+      "kind": "jingle",
+      "gain_db": -2.39,
+      "seconds": 5.5,
+      "file": "jingle_medley.ogg"
+    }
+  }
+}
