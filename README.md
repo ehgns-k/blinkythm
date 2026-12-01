@@ -18,7 +18,7 @@ License: [MIT](LICENSE). The exe is not code-signed, so Windows SmartScreen may 
 
 `tools/get_model.py` downloads MediaPipe's Face Landmarker model (about 3.7 MB) into `assets/models/`. Blinks are detected much more reliably with it. Without it the app falls back to eye landmarks. The release build includes the model.
 
-On first run, four setup steps check the camera, calibrate your eyes, measure your rhythm timing and set a few options. If a calibration is missing on a later start (for example after an update), Blinkythm runs just that step. After that the app lives in the tray. Only one copy runs at a time: starting it again brings the open window to the front. `Blinkythm.bat` starts it without a console window.
+On first run, four setup steps check the camera, calibrate your eyes, measure your rhythm timing and set a few options. If a calibration is missing on a later start (for example after an update), Blinkythm runs just that step. After that the app lives in the tray. Only one copy runs at a time: starting it again brings the open window to the front and exits. The lock is a named mutex held while the app runs, so it does not depend on any network port being free. `Blinkythm.bat` starts it without a console window.
 
 Test options:
 
@@ -159,7 +159,7 @@ Video is used in memory to find eye landmarks and is never saved or sent. The ap
     blinkythm/tracker.py       webcam and MediaPipe, fake tracker for tests
     blinkythm/eyecal.py        eye calibration file (open and closed levels)
     blinkythm/app.py           main loop, tray icon, reminder scheduling, which setup steps to run
-    blinkythm/single.py        one copy at a time: a second start shows the running window
+    blinkythm/single.py        one copy at a time (named mutex on Windows): a second start shows the running window
     blinkythm/game/window.py   main window: scaling, input, screen changes, messages, show and hide
     blinkythm/game/theme.py    colours and spacing
     blinkythm/game/gfx.py      pixel screen, fonts, sprites, cards, rings, bars, switches
