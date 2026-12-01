@@ -785,26 +785,28 @@ def test_blinks_never_navigate_and_esc_confirms():
 
 
 def test_single_instance():
-    """A second start finds the first one, asks it to show its window and does not start."""
+    """A second start finds the lock taken, asks the first one to show its window and does not start."""
+    import tempfile
+    import time
     from blinkythm import single
-    import socket
-    with socket.socket() as probe:                        # a free port for the test
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    first = single.acquire(port)
+    folder = tempfile.mkdtemp()
+    name = "Local\\Blinkythm.Test.%d" % os.getpid()
+    first = single.acquire(name, folder)
     assert first is not None
     shown = []
     first.serve(lambda: shown.append(1))
-    second = single.acquire(port)
-    assert second is None, second
-    import time
+    for _ in range(3):                                    # however often it is started again
+        assert single.acquire(name, folder) is None
     for _ in range(150):
-        if shown:
+        if len(shown) == 3:
             break
         time.sleep(0.02)
-    assert shown == [1]
+    assert shown == [1, 1, 1]
+    # even if the "show" signal cannot be reached, a second copy still does not start
+    os.remove(os.path.join(folder, "instance.port"))
+    assert single.acquire(name, folder) is None
     first.close()
-    again = single.acquire(port)                          # free again once the first one has quit
+    again = single.acquire(name, folder)                  # free again once the first one has quit
     assert again is not None
     again.close()
 
