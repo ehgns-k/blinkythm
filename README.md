@@ -85,7 +85,7 @@ The app runs a single loop: 60 fps while a window is visible, 15 fps while it wa
 
 ## Rhythm timing calibration
 
-The timing screen follows the calibration in A Dance of Fire and Ice. A short groove loops (80 BPM, kick drum on every beat, made by `tools/make_assets.py`), and you blink on every beat for as long as you like. It is exactly four bars long and looped by the mixer, so it never stops or drifts.
+The timing screen follows the calibration in A Dance of Fire and Ice. A short groove loops (100 BPM, made by `tools/make_assets.py`) with a kick and a bright hit sound on every beat, and you blink on every beat for as long as you like. It is exactly four bars long and looped by the mixer, so it never stops or drifts.
 
 Nothing on the screen moves with the beat, so you follow the music with your ears, which is what the games need. The large number in the middle is the input delay that Save would store right now; it eases to each new value. Each detected blink sends a ripple out from the number, so you always see that a blink was caught. Below it, eight dots fill as steady blinks come in, and a line shows your recent blinks spread around your own average (earlier to the left, later to the right). There is no "correct" mark.
 
@@ -111,7 +111,7 @@ Eye openness comes from MediaPipe Face Landmarker's eyeBlinkLeft and eyeBlinkRig
 Eyes differ, so Blinkythm measures yours once instead of guessing. Each change in the steps below is announced by a sound, because your eyes are closed for part of it.
 
 1. **Open (4 s):** you look at a dot near the bottom of the screen, eyes open and relaxed. A ring around the dot fills up, and soft ticks count down the last three seconds. The clock pauses while your face is out of view. The dot is low on purpose: eyes look narrowest when you look down, so an open level measured there holds for the whole screen.
-2. **Closed (3 s):** a falling tone tells you to close your eyes and the screen turns dark. A rising chime tells you to open them. The first 0.8 seconds are skipped while you close them.
+2. **Closed (3 s):** a falling tone tells you to close your eyes and the screen turns dark. The 3 seconds start only once the camera sees your eyes closing, so there is no rush; if it never does, they start after 2.5 s. The first 0.6 seconds after that are skipped. A rising chime tells you to open them.
 3. The open and closed levels are the medians of the two recordings. If closed is not at least 30% below open, or your face was not visible long enough, the screen says why and offers to try again.
 4. **Check:** blink 5 times at your usual pace. Each detected blink fills a circle and plays a soft blip, and a bar shows your eye openness live against the point where a blink starts. After 5 blinks the calibration is saved. If blinks are missed for 10 seconds, the sensitivity appears on the same screen, and Enter saves anyway.
 
@@ -139,7 +139,12 @@ The input time is the moment your eyes start to close. The detector interpolates
 - Webcam and audio delay differ between devices. The timing screen measures the delay (see Timing calibration) and saves it as the offset.
 - Normal blinks off the beat are not penalised. A blink that is not within 260 ms of any note is ignored and only counted on the result screen.
 - One blink matches at most one note: the nearest one not yet judged. Notes are at least 0.45 s apart in every game (covered by the tests). Where two windows overlap, the blink goes to the nearer note.
-- A good hit plays the game's own sound (ship bell, your owl's hoot, the shutter). A Close plays it quietly with a dull thud.
+- A hit plays the game's own sound (ship bell, your owl's hoot, the shutter) exactly on the beat, even when the blink itself was a little early or late. A blink is known only a few camera frames after the eye starts to close, so the sound cannot wait for it. Instead it is written into the playing song at the sample of the beat, about 0.1 s before the beat:
+  - a note you already hit (an early blink) gets its sound on the beat;
+  - while you are hitting notes, the next note's sound is written on the beat before your blink arrives, so a good run sounds perfectly in time with the song;
+  - if that note then turns out a miss, a fail sound plays, the scene shakes and its edges flash red;
+  - the first note, and the first after a miss, sound when the blink is judged.
+- Every hit shows a burst on your character with a short white flash; the grade appears in large letters, and from 3 hits in a row a combo counter appears in the top left.
 - A miss is final only once the note time, the window and 0.18 s have passed, since blink events can arrive late.
 - Closures longer than 0.8 s are left out of the blink statistics (dozing or resting).
 - If the average error leans more than 30 ms to one side, the result screen offers to apply it to the offset.
@@ -210,7 +215,7 @@ All music is public domain (CC0). `assets/music/music.json` lists which piece pl
 | Result music by rank | `result_great`, `result_good`, `result_try` | Celebration, Ukulele Song, Slice of Life |
 | Result jingles by rank | `jingle_great`, `jingle_good`, `jingle_try` | victory, happy_ending, distant_flute |
 | Between medley games | `jingle_medley` | level_start |
-| Timing calibration | `calibration` | a 4-bar groove made by `tools/make_assets.py` (80 BPM) |
+| Timing calibration | `calibration` | a 4-bar groove made by `tools/make_assets.py` (100 BPM) |
 
 The eye calibration plays only its cues. The result screen plays the rank's jingle when the stamp lands, then loops the rank's music.
 
