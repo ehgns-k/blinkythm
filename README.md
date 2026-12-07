@@ -43,13 +43,14 @@ Every game is call and response. A call is two or more sounds with a rhythm; you
 
 | Game | Rule | Call | Your answer | Length |
 |---|---|---|---|---|
-| Lighthouse | Echo the call | One bar of foghorns: low horns, then a high horn to end the call ("dun dun dan") | The same rhythm in the next bar. Your lamp answers with a bell of the matching pitch. 7 rounds. | 40 s |
-| Owl Choir | Next in line | Two owls hoot a rising pair (C, E) | The third note (G) after the same gap. Gaps are 1, 1 1/2 and 2 beats. 12 phrases. | 47 s |
-| Blink Studio | Fill the gaps | One bar of drums with a bell wherever the model poses | The next bar plays the drums again without the bells. Take a photo in each gap. 8 rounds. | 44 s |
-| Medley | All three | | The three games in a row, with the next game's rule shown for 5 s in between. | 2.5 min |
+| Lighthouse | Echo the call | One bar of foghorns: low horns, then a high horn to end the call ("dun dun dan") | The same rhythm in the next bar. Your lamp answers with a bell of the matching pitch. 4 rhythms, each played twice. | 35 s |
+| Owl Choir | Next in line | Two owls hoot a rising pair (C, E) | The third note (G) after the same gap. Gaps are 1, 1 1/2 and 2 beats. Every phrase starts on a bar line and repeats at least once. 13 phrases. | 37 s |
+| Blink Studio | Fill the gaps | One bar of drums with a bell wherever the model poses | The next bar plays the drums again without the bells. Take a photo in each gap. 4 patterns, each played twice. | 32 s |
+| Medley | All three | | The three games in a row, with the next game's rule shown for 5 s in between. | 2 min |
 
 - A card with the game's rule appears before it starts. It starts by itself after 5 seconds; Enter starts it at once.
-- Each game opens with a 4-beat count-in on the song's first downbeat, with the rule shown under the count. The song, the count-in and all cues are mixed into one buffer before playback, so a slow frame cannot shift the beat. Each game's tempo is the measured tempo of its song: Lighthouse 92, Owl Choir 80, Blink Studio 96 BPM.
+- Each game opens with a 4-beat count-in on the song's first downbeat, with the rule shown under the count. The song, the count-in and all cues are mixed into one buffer before playback, so a slow frame cannot shift the beat. Each game's tempo is the measured tempo of its song: Lighthouse 120, Owl Choir 115, Blink Studio 130 BPM.
+- Every rhythm is played twice in a row before the next one. The first time you learn it, the second time you play along with it, so the game follows a groove instead of a string of single beats.
 - The top bar says "Listen" or "Your turn". The guide strip at the bottom shows 8 beats at a time (one call and its answer in Lighthouse and Blink Studio) with your turns shaded. The top row shows the cues you have heard: small dots for low horns and owls, larger dots for the high horn, ticks for drums. The bottom row shows where to blink, but only after the matching cue has played. The guide can be turned off in Settings > Game.
 - No call ever sounds during your answer (covered by the tests).
 - The result screen shows accuracy in a ring, a stamp, grade counts, accuracy per section (per game in the medley) and a line on your strongest and weakest section. If your timing leans to one side it offers to adjust the input delay. Best scores are saved per game.
@@ -84,7 +85,7 @@ The app runs a single loop: 60 fps while a window is visible, 15 fps while it wa
 
 ## Rhythm timing calibration
 
-The timing screen follows the calibration in A Dance of Fire and Ice. A short groove loops (80 BPM, kick drum on every beat, made by `tools/make_assets.py`), and you blink on every beat for as long as you like. It is exactly four bars long and looped by the mixer, so it never stops or drifts.
+The timing screen follows the calibration in A Dance of Fire and Ice. A short groove loops (100 BPM, made by `tools/make_assets.py`) with a kick and a bright hit sound on every beat, and you blink on every beat for as long as you like. It is exactly four bars long and looped by the mixer, so it never stops or drifts.
 
 Nothing on the screen moves with the beat, so you follow the music with your ears, which is what the games need. The large number in the middle is the input delay that Save would store right now; it eases to each new value. Each detected blink sends a ripple out from the number, so you always see that a blink was caught. Below it, eight dots fill as steady blinks come in, and a line shows your recent blinks spread around your own average (earlier to the left, later to the right). There is no "correct" mark.
 
@@ -110,7 +111,7 @@ Eye openness comes from MediaPipe Face Landmarker's eyeBlinkLeft and eyeBlinkRig
 Eyes differ, so Blinkythm measures yours once instead of guessing. Each change in the steps below is announced by a sound, because your eyes are closed for part of it.
 
 1. **Open (4 s):** you look at a dot near the bottom of the screen, eyes open and relaxed. A ring around the dot fills up, and soft ticks count down the last three seconds. The clock pauses while your face is out of view. The dot is low on purpose: eyes look narrowest when you look down, so an open level measured there holds for the whole screen.
-2. **Closed (3 s):** a falling tone tells you to close your eyes and the screen turns dark. A rising chime tells you to open them. The first 0.8 seconds are skipped while you close them.
+2. **Closed (3 s):** a falling tone tells you to close your eyes and the screen turns dark. The 3 seconds start only once the camera sees your eyes closing, so there is no rush; if it never does, they start after 2.5 s. The first 0.6 seconds after that are skipped. A rising chime tells you to open them.
 3. The open and closed levels are the medians of the two recordings. If closed is not at least 30% below open, or your face was not visible long enough, the screen says why and offers to try again.
 4. **Check:** blink 5 times at your usual pace. Each detected blink fills a circle and plays a soft blip, and a bar shows your eye openness live against the point where a blink starts. After 5 blinks the calibration is saved. If blinks are missed for 10 seconds, the sensitivity appears on the same screen, and Enter saves anyway.
 
@@ -129,16 +130,21 @@ The input time is the moment your eyes start to close. The detector interpolates
 
 | Grade | Distance from the beat | Points |
 |---|---|---|
-| Perfect | within 70 ms | 100 |
-| Good | within 130 ms | 75 |
-| Close | within 200 ms | 40 |
+| Perfect | within 90 ms | 100 |
+| Good | within 170 ms | 75 |
+| Close | within 260 ms | 40 |
 | Miss | further | 0 |
 
 - The windows are wider than in keyboard rhythm games because of the webcam frame interval and because people vary more when timing a blink. Cameras slower than 30 fps get wider windows automatically.
 - Webcam and audio delay differ between devices. The timing screen measures the delay (see Timing calibration) and saves it as the offset.
-- Normal blinks off the beat are not penalised. A blink that is not within 200 ms of any note is ignored and only counted on the result screen.
-- One blink matches at most one note: the nearest one not yet judged. Notes are at least 0.5 s apart in every game, so a blink cannot land on the wrong note (covered by the tests).
-- A good hit plays the game's own sound (ship bell, your owl's hoot, the shutter). A Close plays it quietly with a dull thud.
+- Normal blinks off the beat are not penalised. A blink that is not within 260 ms of any note is ignored and only counted on the result screen.
+- One blink matches at most one note: the nearest one not yet judged. Notes are at least 0.45 s apart in every game (covered by the tests). Where two windows overlap, the blink goes to the nearer note.
+- A hit plays the game's own sound (ship bell, your owl's hoot, the shutter) exactly on the beat, even when the blink itself was a little early or late. A blink is known only a few camera frames after the eye starts to close, so the sound cannot wait for it. Instead it is written into the playing song at the sample of the beat, about 0.1 s before the beat:
+  - a note you already hit (an early blink) gets its sound on the beat;
+  - while you are hitting notes, the next note's sound is written on the beat before your blink arrives, so a good run sounds perfectly in time with the song;
+  - if that note then turns out a miss, a fail sound plays, the scene shakes and its edges flash red;
+  - the first note, and the first after a miss, sound when the blink is judged.
+- Every hit shows a burst on your character with a short white flash; the grade appears in large letters, and from 3 hits in a row a combo counter appears in the top left.
 - A miss is final only once the note time, the window and 0.18 s have passed, since blink events can arrive late.
 - Closures longer than 0.8 s are left out of the blink statistics (dozing or resting).
 - If the average error leans more than 30 ms to one side, the result screen offers to apply it to the offset.
@@ -199,9 +205,9 @@ All music is public domain (CC0). `assets/music/music.json` lists which piece pl
 
 | Where | Role | Piece |
 |---|---|---|
-| Lighthouse | `stage_lighthouse` | Meditating Beat (92 BPM) |
-| Owl Choir | `stage_owls` | Pond (80 BPM) |
-| Blink Studio | `stage_photo` | Funshine (96 BPM) |
+| Lighthouse | `stage_lighthouse` | Groovin (120 BPM) |
+| Owl Choir | `stage_owls` | Night in Venice (115 BPM) |
+| Blink Studio | `stage_photo` | Backbeat (130 BPM) |
 | Home | `home` | Study and Relax |
 | Game select | `select` | Hippety Hop |
 | Settings and setup | `settings` | Infinite Peace |
@@ -209,11 +215,11 @@ All music is public domain (CC0). `assets/music/music.json` lists which piece pl
 | Result music by rank | `result_great`, `result_good`, `result_try` | Celebration, Ukulele Song, Slice of Life |
 | Result jingles by rank | `jingle_great`, `jingle_good`, `jingle_try` | victory, happy_ending, distant_flute |
 | Between medley games | `jingle_medley` | level_start |
-| Timing calibration | `calibration` | a 4-bar groove made by `tools/make_assets.py` (80 BPM) |
+| Timing calibration | `calibration` | a 4-bar groove made by `tools/make_assets.py` (100 BPM) |
 
 The eye calibration plays only its cues. The result screen plays the rank's jingle when the stamp lands, then loops the rank's music.
 
-The source files are not in the repository. To change a piece, edit its `source` in `music.json` and run `python tools/import_music.py SOURCE_DIR`. This needs ffmpeg with libvorbis. For game songs the tool:
+The source files are not in the repository. To change a piece, edit its `source` in `music.json` and run `python tools/import_music.py SOURCE_DIR`, optionally followed by role names to import only those roles. This needs ffmpeg with libvorbis. For game songs the tool:
 
 - finds the tempo and beat grid from note onsets, and the first downbeat from the kick drum;
 - checks that the tempo does not drift between the two halves of the song;

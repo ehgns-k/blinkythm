@@ -4,9 +4,9 @@ Every piece in this folder is public domain (CC0). No attribution is required; t
 
 | File | Original | Source | License |
 |---|---|---|---|
-| stage_lighthouse.ogg | Meditating Beat | FreePD.com | Public domain (CC0) |
-| stage_owls.ogg | Pond | FreePD.com | Public domain (CC0) |
-| stage_photo.ogg | Funshine | FreePD.com | Public domain (CC0) |
+| stage_lighthouse.ogg | Groovin | FreePD.com | Public domain (CC0) |
+| stage_owls.ogg | Night in Venice | FreePD.com | Public domain (CC0) |
+| stage_photo.ogg | Backbeat | FreePD.com | Public domain (CC0) |
 | home.ogg | Study and Relax | FreePD.com | Public domain (CC0) |
 | select.ogg | Hippety Hop | FreePD.com | Public domain (CC0) |
 | settings.ogg | Infinite Peace | FreePD.com | Public domain (CC0) |

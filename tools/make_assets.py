@@ -355,6 +355,18 @@ def dull():
     return y
 
 
+def fail(rng):
+    """Miss: a short falling buzz with a crunch at the start."""
+    t = t_axis(0.38)
+    f = 330 * np.exp(-t * 3.2)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    body = (np.sin(ph) + 0.5 * np.sign(np.sin(ph * 1.01))) * env(len(t), 0.003, 6)
+    n = int(SR * 0.06)
+    crunch = np.zeros(len(t))
+    crunch[:n] = lowpass(rng.standard_normal(n), 1800) * env(n, 0.0005, 50)
+    return body + crunch
+
+
 def stamp_thud(rng):
     """Stamp sound: a low thud plus a short paper rustle."""
     t = t_axis(0.18)
@@ -421,6 +433,7 @@ def sounds():
         "desk_bell": norm(bell(2093, 0.7, 5), 0.7),
         "shutter": norm(shutter(rng), 0.8),
         "dull": norm(dull(), 0.6),
+        "fail": norm(fail(np.random.default_rng(7)), 0.6),     # own seed: the other sounds stay the same
         # eye calibration: close (falling), open (rising), a soft second tick, one blink counted
         "cue_close": norm(tone_seq([67, 60], 0.16, 0.5), 0.6),
         "cue_open": norm(tone_seq([72, 76, 79], 0.09, 0.6), 0.6),
@@ -434,38 +447,50 @@ def sounds():
 
 
 # =========================================================================== calibration groove
-GROOVE_BPM = 80
+GROOVE_BPM = 100
 GROOVE_BARS = 4
 
 
+def beat_hit(accent=False):
+    """The sound to blink on in the timing calibration: a short bright clack, a little higher on beat 1."""
+    t = t_axis(0.09)
+    f = 2093 if accent else 1760                     # C7 / A6
+    y = (np.sin(2 * np.pi * f * t) + 0.4 * np.sin(2 * np.pi * f * 1.5 * t)) * env(len(t), 0.0004, 45)
+    r = rim()
+    y[: len(r)] += r * 0.8
+    return norm(y, 0.8)
+
+
 def groove():
-    """A 4-bar loop for the timing calibration: a kick on every beat (the beat to blink on), soft claps
-    on 2 and 4, off-beat hats, bass and chords. The loop is exactly 4 bars, so it repeats without a seam."""
-    rng = np.random.default_rng(80)
+    """A 4-bar loop for the timing calibration. Every beat has a kick and a bright hit sound, the beat to
+    blink on; claps on 2 and 4, sixteenth hats, a bouncing bass and off-beat chord stabs keep it moving.
+    The loop is exactly 4 bars, so it repeats without a seam."""
+    rng = np.random.default_rng(100)
     beat = 60.0 / GROOVE_BPM
     n = int(round(GROOVE_BARS * 4 * beat * SR))
     buf = np.zeros(n + SR * 2)
-    k, cl, hh = kick(), snare(rng) * 0.5, hat(rng)
+    k, cl, hh = kick(), snare(rng), hat(rng)
+    hit, hit1 = beat_hit(), beat_hit(True)
     chords = [(48, [60, 64, 67]), (45, [57, 60, 64]), (41, [57, 60, 65]), (43, [59, 62, 67])]   # C Am F G
     for bar in range(GROOVE_BARS):
         root, notes = chords[bar]
         b0 = bar * 4 * beat
         for i in range(4):
-            mix_at(buf, k, b0 + i * beat, 1.0)
+            at = b0 + i * beat
+            mix_at(buf, k, at, 1.0)
+            mix_at(buf, hit1 if i == 0 else hit, at, 0.75)
             if i in (1, 3):
-                mix_at(buf, cl, b0 + i * beat, 0.35)
-            mix_at(buf, hh, b0 + (i + 0.5) * beat, 0.5)
-            mix_at(buf, hh, b0 + (i + 0.75) * beat, 0.2)
-        for i, off in enumerate((0, 1.5, 2.5, 3)):
-            mix_at(buf, bass(root + (12 if i == 2 else 0), beat * 0.9), b0 + off * beat, 0.35)
-        mix_at(buf, pad(notes, 4 * beat), b0, 0.18)
-        for off in (0.5, 2.5):
+                mix_at(buf, cl, at, 0.55)
+            for q, g in ((0.25, 0.18), (0.5, 0.4), (0.75, 0.18)):
+                mix_at(buf, hh, at + q * beat, g)
+        for off, up in ((0, 0), (0.75, 0), (1.5, 12), (2, 0), (2.75, 0), (3.5, 12)):
+            mix_at(buf, bass(root + up, beat * 0.45), b0 + off * beat, 0.4)
+        for off in (0.5, 1.5, 2.5, 3.5):
             for m in notes:
-                mix_at(buf, pluck(m + 12, 0.4, 0.6), b0 + off * beat, 0.07)
+                mix_at(buf, pluck(m + 12, 0.25, 0.8), b0 + off * beat, 0.08)
     out = buf[:n].copy()
     out[: len(buf) - n] += buf[n:]                 # tails wrap around to the start
-    out = norm(out, 0.8)
-    # slight stereo width: hats and plucks are not separated, so just pan the whole loop a little apart
+    out = norm(out, 0.85)
     return np.stack([out, np.roll(out, 9)], axis=1)
 
 

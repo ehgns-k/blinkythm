@@ -173,6 +173,8 @@ class Audio:
         self._sfx = {}
         self._music_role = None
         self._loop = None
+        self._stage = None           # the playing game track and a live view of its samples
+        self._stage_arr = None
         if not _HAVE_PYGAME:
             return
         try:
@@ -235,8 +237,37 @@ class Audio:
         return self.play_loop(buf), beat
 
     def play_stage(self, stage):
+        """Play a game track. Returns the time just before playback (None if there is no audio).
+        The track's samples stay writable while it plays, so hit sounds can be put on the beat."""
         self.music(None, fade_ms=0)
-        return self.play_buffer(render_stage(stage, self.bank))
+        if not self.ok:
+            return None
+        snd = self._sound(render_stage(stage, self.bank))
+        self._stage = snd
+        try:
+            self._stage_arr = pygame.sndarray.samples(snd)     # shares memory with the playing sound
+        except Exception:
+            self._stage_arr = None
+        t0 = time.perf_counter()
+        snd.play()
+        return t0
+
+    def write_into_stage(self, name, at_sec, gain=1.0):
+        """Mix an effect into the playing game track at at_sec seconds from its start. The caller writes
+        it before the playhead gets there, so it sounds exactly on that sample. True if written."""
+        arr = self._stage_arr
+        if arr is None:
+            return False
+        y = self.bank.get(name) * (self.volume * gain * 32767)
+        if arr.ndim == 1:
+            y = y.mean(axis=1)
+        i = int(round(at_sec * SR))
+        if i < 0 or i >= len(arr):
+            return False
+        j = min(len(arr), i + len(y))
+        mixed = arr[i:j].astype(np.int32) + np.round(y[: j - i]).astype(np.int32)
+        arr[i:j] = np.clip(mixed, -32768, 32767)
+        return True
 
     def play_track(self, ticks, cues, total_sec):
         """Metronome buffer played once. Returns the time just before playback."""
@@ -268,5 +299,7 @@ class Audio:
 
     def stop(self):
         """Stop effects, games and the metronome (background music keeps its own state)."""
+        self._stage = None
+        self._stage_arr = None
         if self.ok:
             pygame.mixer.stop()

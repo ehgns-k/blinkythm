@@ -163,13 +163,16 @@ def big_eye(s, center, closed, color, size=3):
 class SetupEyesScreen(SetupScreen):
     """Guided eye calibration. Every change is announced by a sound, because the eyes are closed for part of it:
     1. open: look at the dot near the bottom of the screen for 4 s (ticks count down the last 3 s);
-    2. close: a falling tone, eyes closed for 3 s, a rising chime to open again;
+    2. close: a falling tone, then time to close the eyes. The 3 s measurement starts only once the eyes
+       are seen closing (or after 2.5 s if they never are), then a rising chime says to open again;
     3. check: blink 5 times; each detected blink fills a circle and plays a soft blip;
     4. done: saved to eye_calibration.json and used from now on.
     The dot sits low on the screen on purpose: eyes look narrowest when looking down, so the open level
     measured there is safe for the whole screen."""
     key_name = "eyes"
-    OPEN_S, CLOSE_S, CLOSE_SETTLE = 4.0, 3.0, 0.8
+    OPEN_S, CLOSE_S, CLOSE_SETTLE = 4.0, 3.0, 0.6
+    CLOSE_WAIT = 2.5             # longest wait for the eyes to close before measuring anyway
+    CLOSING = 0.7                # eyes count as closing below this share of the open level
     CHECK_BLINKS = 5
     HELP_AFTER = 10.0            # seconds in the check before the sensitivity help appears
     DOT = (G.BASE_W // 2, 176)   # where to look while the eyes are open: low on the screen
@@ -186,6 +189,8 @@ class SetupEyesScreen(SetupScreen):
         self.sens = ListView(ctx, [_sens_row(ctx)], (T.MARGIN + 130, 150, 150, ListView.ROW_H))
         self._last_tick = None
         self._last_frame = None
+        self.closed_at = None                   # when the eyes were seen closed in the close phase
+        self._below = 0.0
         self._set_buttons()
 
     def enter(self):
@@ -212,6 +217,8 @@ class SetupEyesScreen(SetupScreen):
     def _go(self, phase):
         self.phase = phase
         self.t_phase = time.perf_counter()
+        self.closed_at = None
+        self._below = 0.0
         self._last_tick = None
         self._set_buttons()
 
@@ -322,10 +329,20 @@ class SetupEyesScreen(SetupScreen):
                 self.ctx.audio.play_sfx("cue_close")
                 self._go("close")
         elif self.phase == "close":
-            if ear is not None and el > self.CLOSE_SETTLE:
+            if self.closed_at is None:          # wait until the eyes are actually closing
+                level = sorted(self.open_samples)[len(self.open_samples) // 2] if self.open_samples else None
+                if ear is not None and level and ear < level * self.CLOSING:
+                    self._below += dt
+                else:
+                    self._below = 0.0
+                if self._below >= 0.2 or el >= self.CLOSE_WAIT:
+                    self.closed_at = now
+                return
+            m = now - self.closed_at
+            if ear is not None and m > self.CLOSE_SETTLE:
                 self.closed_samples.append(ear)
-            self._tick_each_second(self.CLOSE_S - el)
-            if el >= self.CLOSE_S:
+            self._tick_each_second(self.CLOSE_S - m)
+            if m >= self.CLOSE_S:
                 self.ctx.audio.play_sfx("cue_open")
                 from .. import eyecal
                 o, c, reason = eyecal.check(self.open_samples, self.closed_samples)
@@ -348,7 +365,7 @@ class SetupEyesScreen(SetupScreen):
 
     def _steps_strip(self, s, y, active=None):
         """Three small pictures: eyes open, eyes closed, five blinks."""
-        items = [("open", "Eyes open", "4 s"), ("close", "Eyes closed", "3 s"), ("check", "Blink 5 times", "")]
+        items = [("open", "Eyes open", "4 s"), ("close", "Eyes closed", "about 4 s"), ("check", "Blink 5 times", "")]
         w = 100
         x0 = G.BASE_W // 2 - (3 * w) // 2
         for i, (key, label, dur) in enumerate(items):
@@ -398,11 +415,14 @@ class SetupEyesScreen(SetupScreen):
 
     def draw_close(self, s, now):
         self.frame(s, dark=True)
-        el = now - self.t_phase
         big_eye(s, (G.BASE_W // 2, 70), True, G.CREAM, 4)
         self.g.text(s, "Close your eyes", (G.BASE_W // 2, 96), G.CREAM, "bold", "midtop", scale=2)
-        self.g.text(s, "Open them when you hear the chime", (G.BASE_W // 2, 130), G.FOG, "body", "midtop")
-        G.bar(s, (G.BASE_W // 2 - 60, 156, 120, 3), el / self.CLOSE_S, G.FOG, (60, 56, 84))
+        if self.closed_at is None:
+            self.g.text(s, "Take your time. Measuring starts when they are closed.", (G.BASE_W // 2, 130), G.FOG, "body", "midtop")
+            G.bar(s, (G.BASE_W // 2 - 60, 156, 120, 3), 0.0, G.FOG, (60, 56, 84))
+        else:
+            self.g.text(s, "Keep them closed. Open them at the chime.", (G.BASE_W // 2, 130), G.FOG, "body", "midtop")
+            G.bar(s, (G.BASE_W // 2 - 60, 156, 120, 3), (now - self.closed_at) / self.CLOSE_S, G.FOG, (60, 56, 84))
 
     def draw_check(self, s, now):
         self.frame(s)
@@ -563,7 +583,7 @@ class SetupCalibScreen(SetupScreen):
             self.footer(s)
             return
         self.g.text(s, "Blink on every beat of the music", (cx, 26), T.TEXT, "bold", "midtop")
-        self.g.text(s, "Listen to the kick drum. Keep going until the number settles.", (cx, 42), T.MUTED, "small", "midtop")
+        self.g.text(s, "Blink on the clack you hear on every beat. Keep going until the number settles.", (cx, 42), T.MUTED, "small", "midtop")
 
         # the number: the input delay that Save would store right now, easing towards new values
         saved = self.ctx.settings.latency_offset

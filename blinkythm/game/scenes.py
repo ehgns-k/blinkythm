@@ -143,8 +143,9 @@ class PhotoScene(Scene):
     def _model(self, v):
         """The model of the current round and whether they are posing right now."""
         st = self.stage
-        rnd = max(0, int((v.beat - 4) // 8))
-        actor = "customer_%d" % (rnd % 3 + 1)
+        from ..stages import COUNT_IN, REPEAT
+        rnd = max(0, int((v.beat - COUNT_IN) // 8))
+        actor = "customer_%d" % (rnd // REPEAT % 3 + 1)
         pose = any(c.actor.startswith("customer") and 0 <= v.now - c.time < 0.3 for c in st.cues)
         hit = recent_hit(v, 0.3)
         return actor, pose or hit is not None

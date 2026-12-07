@@ -12,7 +12,8 @@ LABEL = {PERFECT: "Perfect", GOOD: "Good", OK: "Close", MISS: "Miss"}
 # Judgement windows (seconds, +/- around the note).
 # A 30 fps webcam has 33 ms between frames, and people vary a lot when timing a blink on purpose,
 # so the windows are much wider than in a keyboard rhythm game. Slow cameras get extra slack.
-WINDOWS = {PERFECT: 0.070, GOOD: 0.130, OK: 0.200}
+# Notes are at least 0.45 s apart; where two windows overlap, a blink goes to the nearer note.
+WINDOWS = {PERFECT: 0.090, GOOD: 0.170, OK: 0.260}
 # Blink events arrive a few frames after the eye starts closing, so a miss is only final after this delay.
 MISS_GRACE = 0.18
 
@@ -215,10 +216,10 @@ def suggest_offset_shift(summary, min_hits=10, min_shift=0.030):
 
 
 # --- calibration -------------------------------------------------------------
-# An open-ended loop: a groove with a kick on every beat keeps playing, the player blinks along for as
+# An open-ended loop: a groove with a kick and a hit sound on every beat keeps playing, the player blinks along for as
 # long as they like, and the offset is the running median of the most recent blinks.
 CAL_ROLE = "calibration"     # music role of the loop (assets/music/music.json)
-CAL_BPM = 80.0               # one blink every 0.75 s is easy to keep up
+CAL_BPM = 100.0              # one blink every 0.6 s: steady, and quick enough to feel like a groove
 CAL_BEAT = 60.0 / CAL_BPM
 CAL_RECENT = 16              # blinks used for the running value
 CAL_MIN_HITS = 8             # blinks needed before the value can be used
@@ -269,3 +270,73 @@ class Calibrator:
         recent = self.errors[-CAL_RECENT:]
         steady = len(good) >= 0.75 * len(recent)          # most recent blinks agree, not a scatter
         return off, sd, len(good), len(good) >= CAL_MIN_HITS and sd <= CAL_MAX_SPREAD and steady
+
+
+# --- hit sounds on the beat --------------------------------------------------
+# A blink is known only a few camera frames after the eye starts to close, so a hit sound played when
+# the blink is judged always comes a little after the beat. Instead the hit sound is written into the
+# song itself, at the exact sample of the beat, a moment before the playhead gets there:
+#   - a note already hit (the blink came early) gets its sound on the beat;
+#   - while the player is hitting notes (the last judged note was a hit and none is still open), the
+#     next note's sound is written on the beat before its blink is known, so a good run keeps sounding
+#     exactly in time with the song;
+#   - if such a note then turns out a miss, the fail sound and effect follow;
+#   - a hit that could not be written in time (the first note, or after a miss) sounds when judged.
+HIT_LEAD = 0.12      # write this long before the beat (the mixer reads about 25-50 ms ahead)
+HIT_SAFE = 0.04      # closer to the beat than this, writing into the song is too late
+
+
+class HitPlanner:
+    """Decides when each note's hit sound plays. Pure logic; the play screen does the audio."""
+
+    def __init__(self, judge):
+        self.judge = judge
+        self.state = [None] * len(judge.notes)    # None, "beat" (in the song on the beat), "late", "skip"
+
+    def _confident(self, i):
+        j = self.judge
+        if any(m is None for m in j.matched[:i]):        # an earlier note is still open: no run going
+            return False
+        prev = [m for m in j.matched[:i] if m is not None]
+        return bool(prev) and prev[-1].grade != MISS
+
+    def due(self, now):
+        """Notes whose hit sound must be written into the song now: [(note index, note time)]."""
+        out = []
+        for i, n in enumerate(self.judge.notes):
+            if self.state[i] is not None:
+                continue
+            left = n.time - now
+            if left > HIT_LEAD:
+                m = self.judge.matched[i]
+                if m is None or m.grade == MISS:
+                    continue
+                left = HIT_LEAD                           # hit early: write it now
+            if left < HIT_SAFE:
+                self.state[i] = "skip"
+                continue
+            m = self.judge.matched[i]
+            if (m is not None and m.grade != MISS) or (m is None and self._confident(i)):
+                out.append((i, n.time))
+            else:
+                self.state[i] = "skip"
+        return out
+
+    def written(self, i, ok):
+        """Report whether the sound for note i was written into the song."""
+        self.state[i] = "beat" if ok else "skip"
+
+    def on_result(self, res):
+        """What to play for a judged note: "none" (already on the beat or will be), "now" or "fail"."""
+        i = res.note.idx
+        if res.grade == MISS:
+            return "fail"
+        if self.state[i] == "beat":
+            return "none"
+        if self.state[i] is None:
+            return "none"                                 # early hit: due() writes it on the beat
+        self.state[i] = "late"
+        return "now"
+
+    def sounded_on_beat(self, i):
+        return self.state[i] == "beat"

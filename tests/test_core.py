@@ -171,10 +171,10 @@ def test_judge_grades_and_signs():
     j, resp = make_judge()
     n0 = resp[0].time
     assert j.on_blink(n0 + 0.02).grade == R.PERFECT
-    assert j.on_blink(resp[1].time - 0.10).grade == R.GOOD
-    r = j.on_blink(resp[2].time + 0.18)
+    assert j.on_blink(resp[1].time - 0.14).grade == R.GOOD
+    r = j.on_blink(resp[2].time + 0.22)
     assert r.grade == R.OK and r.dt > 0
-    assert j.on_blink(resp[3].time + 0.35) is None       # outside the window: ignored as a natural blink
+    assert j.on_blink(resp[-1].time + 0.35) is None      # outside the window: ignored as a natural blink
     assert len(j.stray) == 1
 
 
@@ -190,16 +190,15 @@ def test_judge_miss_waits_for_late_event():
     j, resp = make_judge()
     n = resp[0]
     assert j.poll(n.time + 0.3) == []           # no miss before window + grace
-    out = j.poll(n.time + 0.2 + R.MISS_GRACE + 0.01)
+    out = j.poll(n.time + R.WINDOWS[R.OK] + R.MISS_GRACE + 0.01)
     assert [r.grade for r in out] == [R.MISS]
     assert j.combo == 0
 
 
 def test_judge_assigns_nearest_when_windows_overlap():
-    # "Back to back" in Blink Studio has notes 1 beat (536 ms) apart; a blink goes to the nearer note
-    j, notes = make_judge(key="photo")
-    pair = [(a, b) for a, b in zip(notes, notes[1:]) if b.beat - a.beat == 1][0]
-    a, b = pair
+    # two notes 0.4 s apart: both windows cover the blink, and it goes to the nearer note
+    a, b = R.Note(0, 0.0), R.Note(1, 1.0)
+    j = R.Judge([a, b], t0=100.0, beat_sec=0.4)
     assert j.on_blink(b.time - 0.15).note is b
     assert j.on_blink(a.time + 0.05).note is a
 
@@ -234,9 +233,10 @@ def test_stage_charts():
         assert 25 < st.seconds < 48, (key, st.seconds)
         beats = [n.beat for n in st.notes]
         assert beats == sorted(beats) and [n.idx for n in st.notes] == list(range(len(beats)))
-        # notes must be further apart than two windows (+/-200 ms) so a blink never lands on the wrong note
+        # two blinks closer than about 0.45 s are hard to make on purpose
         gaps = [(b - a) * st.beat_sec for a, b in zip(beats, beats[1:])]
-        assert min(gaps) >= 0.5, (key, min(gaps))
+        assert min(gaps) >= 0.45, (key, min(gaps))
+        assert 110 <= st.bpm <= 135, (key, st.bpm)
         assert beats[0] >= S.COUNT_IN and beats[-1] < st.length
         assert all(c.beat < st.length for c in st.cues)
         assert all(n.reveal < n.beat for n in st.notes)
@@ -272,7 +272,10 @@ def test_call_and_response_rules():
         assert drums == sorted(call_drums + [p + 4 for p in call_drums])      # the drums repeat in the answer
         notes = [n.beat - start - 4 for n in ph.notes if start + 4 <= n.beat < start + 8]
         assert notes == [p for p, k in call if k == "P"]                       # photos fill the missing bells
+    for rounds in (S.LIGHTHOUSE_ROUNDS, S.PHOTO_ROUNDS):                        # each pattern comes twice
+        assert all(rounds[i] == rounds[i + 1] for i in range(0, len(rounds), S.REPEAT))
     owls = S.make_stage("owls")
+    assert all((c.beat - S.COUNT_IN) % 4 == 0 for c in owls.cues if c.actor == "owl_a")  # phrases start on a bar
     a = sorted(c.beat for c in owls.cues if c.actor == "owl_a")
     b = sorted(c.beat for c in owls.cues if c.actor == "owl_b")
     for x, y, n in zip(a, b, owls.notes):
@@ -447,6 +450,27 @@ def test_window_scale_fits_desktop():
     assert G.fit_scale(1000, 600) == 2 and G.fit_scale(100, 100) == 1
 
 
+def test_eye_close_waits_for_closed_eyes():
+    """The closed-eye measurement does not start while the eyes are still open, but starts anyway after
+    CLOSE_WAIT so a weak signal cannot stall the screen."""
+    import time
+    SC = _ui()
+    app = _headless_app()
+    try:
+        eyes = SC.SetupEyesScreen(app.window, standalone=True)
+        app.window.go(eyes, fade=False)
+        _frames(app, 2)
+        eyes.open_samples = [1.0] * 30
+        eyes._go("close")
+        _frames(app, 10, 0.01)
+        assert eyes.closed_at is None and eyes.closed_samples == []
+        eyes.t_phase -= eyes.CLOSE_WAIT
+        _frames(app, 1)
+        assert eyes.closed_at is not None
+    finally:
+        app.shutdown()
+
+
 def _walk_eyes(app, eyes):
     """Run the eye calibration in test mode: open, closed (Space held), five blinks."""
     import pygame
@@ -461,10 +485,12 @@ def _walk_eyes(app, eyes):
     assert eyes.phase == "close" and len(eyes.open_samples) >= 20
     app.tracker.hold(True)
     time.sleep(0.1)                                   # the test tracker updates the signal at 30 Hz
-    eyes.t_phase = time.perf_counter() - eyes.CLOSE_SETTLE - 0.1
+    _frames(app, 30, 0.01)
+    assert eyes.closed_at is not None                 # measuring starts once the eyes are seen closed
+    eyes.closed_at = time.perf_counter() - eyes.CLOSE_SETTLE - 0.1
     _frames(app, 20, 0.01)
     app.tracker.hold(False)
-    eyes.t_phase -= eyes.CLOSE_S
+    eyes.closed_at -= eyes.CLOSE_S
     _frames(app, 1)
     assert eyes.phase == "check", eyes.reason
     assert eyes.levels == (1.0, 0.2) and app.tracker.detector.calibrated
@@ -842,3 +868,62 @@ if __name__ == "__main__":
             except AssertionError as e:
                 fails += 1; print("FAIL", k, e)
     sys.exit(1 if fails else 0)
+
+
+def test_hit_sounds_go_on_the_beat_during_a_run():
+    """First hit sounds when judged; during a run the next sounds are written on the beat in advance;
+    a predicted note that is then missed plays the fail sound."""
+    st = S.make_stage("lighthouse")
+    j = R.Judge(st.notes, 0.0, st.beat_sec)
+    p = R.HitPlanner(j)
+    n = st.notes
+    written = []
+
+    def step(now):
+        for i, t in p.due(now):
+            assert abs(t - n[i].time) < 1e-9
+            assert R.HIT_SAFE <= t - now <= R.HIT_LEAD + 1e-9      # written ahead of the beat
+            p.written(i, True)
+            written.append(i)
+
+    t = 0.0
+    while t < n[0].time + 0.05:                  # no run yet: nothing is predicted for the first note
+        step(t)
+        t += 1 / 60
+    assert written == [] and p.state[0] == "skip"
+    assert p.on_result(j.on_blink(n[0].time + 0.10)) == "now"     # late but a hit: sounds when judged
+    while t < n[1].time:
+        step(t)
+        t += 1 / 60
+    assert written == [1] and p.sounded_on_beat(1)                # run going: note 1 on the beat
+    assert p.on_result(j.on_blink(n[1].time + 0.12)) == "none"    # already sounding, nothing more
+    while t < n[2].time + 0.6:
+        step(t)
+        for res in j.poll(t):                                     # player stops blinking
+            assert res.note.idx == 2 and p.on_result(res) == "fail"
+        t += 1 / 60
+    assert 2 in written and j.matched[2].grade == R.MISS
+    assert 3 not in written                                       # after a miss the run is over
+
+
+def test_early_hit_is_written_on_the_beat():
+    st = S.make_stage("owls")
+    j = R.Judge(st.notes, 0.0, st.beat_sec)
+    p = R.HitPlanner(j)
+    n0 = st.notes[0]
+    res = j.on_blink(n0.time - 0.2)                               # well before the beat
+    assert p.on_result(res) == "none"
+    due = p.due(n0.time - 0.2)
+    assert [i for i, _ in due] == [0]
+
+
+def test_write_into_stage_puts_the_sound_on_the_sample():
+    au = A.Audio()
+    if not au.ok:
+        return
+    au.volume = 1.0
+    au._stage_arr = np.zeros((A.SR, 2), dtype=np.int16)
+    assert au.write_into_stage("ship_bell", 0.5)
+    first = int(np.argmax(np.abs(au._stage_arr[:, 0]) > 0))
+    assert abs(first - A.SR // 2) < 5
+    assert not au.write_into_stage("ship_bell", 2.0)              # past the end
