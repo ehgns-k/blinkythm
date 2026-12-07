@@ -43,13 +43,14 @@ Every game is call and response. A call is two or more sounds with a rhythm; you
 
 | Game | Rule | Call | Your answer | Length |
 |---|---|---|---|---|
-| Lighthouse | Echo the call | One bar of foghorns: low horns, then a high horn to end the call ("dun dun dan") | The same rhythm in the next bar. Your lamp answers with a bell of the matching pitch. 7 rounds. | 40 s |
-| Owl Choir | Next in line | Two owls hoot a rising pair (C, E) | The third note (G) after the same gap. Gaps are 1, 1 1/2 and 2 beats. 12 phrases. | 47 s |
-| Blink Studio | Fill the gaps | One bar of drums with a bell wherever the model poses | The next bar plays the drums again without the bells. Take a photo in each gap. 8 rounds. | 44 s |
-| Medley | All three | | The three games in a row, with the next game's rule shown for 5 s in between. | 2.5 min |
+| Lighthouse | Echo the call | One bar of foghorns: low horns, then a high horn to end the call ("dun dun dan") | The same rhythm in the next bar. Your lamp answers with a bell of the matching pitch. 4 rhythms, each played twice. | 35 s |
+| Owl Choir | Next in line | Two owls hoot a rising pair (C, E) | The third note (G) after the same gap. Gaps are 1, 1 1/2 and 2 beats. Every phrase starts on a bar line and repeats at least once. 13 phrases. | 37 s |
+| Blink Studio | Fill the gaps | One bar of drums with a bell wherever the model poses | The next bar plays the drums again without the bells. Take a photo in each gap. 4 patterns, each played twice. | 32 s |
+| Medley | All three | | The three games in a row, with the next game's rule shown for 5 s in between. | 2 min |
 
 - A card with the game's rule appears before it starts. It starts by itself after 5 seconds; Enter starts it at once.
-- Each game opens with a 4-beat count-in on the song's first downbeat, with the rule shown under the count. The song, the count-in and all cues are mixed into one buffer before playback, so a slow frame cannot shift the beat. Each game's tempo is the measured tempo of its song: Lighthouse 92, Owl Choir 80, Blink Studio 96 BPM.
+- Each game opens with a 4-beat count-in on the song's first downbeat, with the rule shown under the count. The song, the count-in and all cues are mixed into one buffer before playback, so a slow frame cannot shift the beat. Each game's tempo is the measured tempo of its song: Lighthouse 120, Owl Choir 115, Blink Studio 130 BPM.
+- Every rhythm is played twice in a row before the next one. The first time you learn it, the second time you play along with it, so the game follows a groove instead of a string of single beats.
 - The top bar says "Listen" or "Your turn". The guide strip at the bottom shows 8 beats at a time (one call and its answer in Lighthouse and Blink Studio) with your turns shaded. The top row shows the cues you have heard: small dots for low horns and owls, larger dots for the high horn, ticks for drums. The bottom row shows where to blink, but only after the matching cue has played. The guide can be turned off in Settings > Game.
 - No call ever sounds during your answer (covered by the tests).
 - The result screen shows accuracy in a ring, a stamp, grade counts, accuracy per section (per game in the medley) and a line on your strongest and weakest section. If your timing leans to one side it offers to adjust the input delay. Best scores are saved per game.
@@ -129,15 +130,15 @@ The input time is the moment your eyes start to close. The detector interpolates
 
 | Grade | Distance from the beat | Points |
 |---|---|---|
-| Perfect | within 70 ms | 100 |
-| Good | within 130 ms | 75 |
-| Close | within 200 ms | 40 |
+| Perfect | within 90 ms | 100 |
+| Good | within 170 ms | 75 |
+| Close | within 260 ms | 40 |
 | Miss | further | 0 |
 
 - The windows are wider than in keyboard rhythm games because of the webcam frame interval and because people vary more when timing a blink. Cameras slower than 30 fps get wider windows automatically.
 - Webcam and audio delay differ between devices. The timing screen measures the delay (see Timing calibration) and saves it as the offset.
-- Normal blinks off the beat are not penalised. A blink that is not within 200 ms of any note is ignored and only counted on the result screen.
-- One blink matches at most one note: the nearest one not yet judged. Notes are at least 0.5 s apart in every game, so a blink cannot land on the wrong note (covered by the tests).
+- Normal blinks off the beat are not penalised. A blink that is not within 260 ms of any note is ignored and only counted on the result screen.
+- One blink matches at most one note: the nearest one not yet judged. Notes are at least 0.45 s apart in every game (covered by the tests). Where two windows overlap, the blink goes to the nearer note.
 - A good hit plays the game's own sound (ship bell, your owl's hoot, the shutter). A Close plays it quietly with a dull thud.
 - A miss is final only once the note time, the window and 0.18 s have passed, since blink events can arrive late.
 - Closures longer than 0.8 s are left out of the blink statistics (dozing or resting).
@@ -199,9 +200,9 @@ All music is public domain (CC0). `assets/music/music.json` lists which piece pl
 
 | Where | Role | Piece |
 |---|---|---|
-| Lighthouse | `stage_lighthouse` | Meditating Beat (92 BPM) |
-| Owl Choir | `stage_owls` | Pond (80 BPM) |
-| Blink Studio | `stage_photo` | Funshine (96 BPM) |
+| Lighthouse | `stage_lighthouse` | Groovin (120 BPM) |
+| Owl Choir | `stage_owls` | Night in Venice (115 BPM) |
+| Blink Studio | `stage_photo` | Backbeat (130 BPM) |
 | Home | `home` | Study and Relax |
 | Game select | `select` | Hippety Hop |
 | Settings and setup | `settings` | Infinite Peace |
@@ -213,7 +214,7 @@ All music is public domain (CC0). `assets/music/music.json` lists which piece pl
 
 The eye calibration plays only its cues. The result screen plays the rank's jingle when the stamp lands, then loops the rank's music.
 
-The source files are not in the repository. To change a piece, edit its `source` in `music.json` and run `python tools/import_music.py SOURCE_DIR`. This needs ffmpeg with libvorbis. For game songs the tool:
+The source files are not in the repository. To change a piece, edit its `source` in `music.json` and run `python tools/import_music.py SOURCE_DIR`, optionally followed by role names to import only those roles. This needs ffmpeg with libvorbis. For game songs the tool:
 
 - finds the tempo and beat grid from note onsets, and the first downbeat from the kick drum;
 - checks that the tempo does not drift between the two halves of the song;

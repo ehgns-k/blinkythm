@@ -171,10 +171,10 @@ def test_judge_grades_and_signs():
     j, resp = make_judge()
     n0 = resp[0].time
     assert j.on_blink(n0 + 0.02).grade == R.PERFECT
-    assert j.on_blink(resp[1].time - 0.10).grade == R.GOOD
-    r = j.on_blink(resp[2].time + 0.18)
+    assert j.on_blink(resp[1].time - 0.14).grade == R.GOOD
+    r = j.on_blink(resp[2].time + 0.22)
     assert r.grade == R.OK and r.dt > 0
-    assert j.on_blink(resp[3].time + 0.35) is None       # outside the window: ignored as a natural blink
+    assert j.on_blink(resp[-1].time + 0.35) is None      # outside the window: ignored as a natural blink
     assert len(j.stray) == 1
 
 
@@ -190,16 +190,15 @@ def test_judge_miss_waits_for_late_event():
     j, resp = make_judge()
     n = resp[0]
     assert j.poll(n.time + 0.3) == []           # no miss before window + grace
-    out = j.poll(n.time + 0.2 + R.MISS_GRACE + 0.01)
+    out = j.poll(n.time + R.WINDOWS[R.OK] + R.MISS_GRACE + 0.01)
     assert [r.grade for r in out] == [R.MISS]
     assert j.combo == 0
 
 
 def test_judge_assigns_nearest_when_windows_overlap():
-    # "Back to back" in Blink Studio has notes 1 beat (536 ms) apart; a blink goes to the nearer note
-    j, notes = make_judge(key="photo")
-    pair = [(a, b) for a, b in zip(notes, notes[1:]) if b.beat - a.beat == 1][0]
-    a, b = pair
+    # two notes 0.4 s apart: both windows cover the blink, and it goes to the nearer note
+    a, b = R.Note(0, 0.0), R.Note(1, 1.0)
+    j = R.Judge([a, b], t0=100.0, beat_sec=0.4)
     assert j.on_blink(b.time - 0.15).note is b
     assert j.on_blink(a.time + 0.05).note is a
 
@@ -234,9 +233,10 @@ def test_stage_charts():
         assert 25 < st.seconds < 48, (key, st.seconds)
         beats = [n.beat for n in st.notes]
         assert beats == sorted(beats) and [n.idx for n in st.notes] == list(range(len(beats)))
-        # notes must be further apart than two windows (+/-200 ms) so a blink never lands on the wrong note
+        # two blinks closer than about 0.45 s are hard to make on purpose
         gaps = [(b - a) * st.beat_sec for a, b in zip(beats, beats[1:])]
-        assert min(gaps) >= 0.5, (key, min(gaps))
+        assert min(gaps) >= 0.45, (key, min(gaps))
+        assert 110 <= st.bpm <= 135, (key, st.bpm)
         assert beats[0] >= S.COUNT_IN and beats[-1] < st.length
         assert all(c.beat < st.length for c in st.cues)
         assert all(n.reveal < n.beat for n in st.notes)
@@ -272,7 +272,10 @@ def test_call_and_response_rules():
         assert drums == sorted(call_drums + [p + 4 for p in call_drums])      # the drums repeat in the answer
         notes = [n.beat - start - 4 for n in ph.notes if start + 4 <= n.beat < start + 8]
         assert notes == [p for p, k in call if k == "P"]                       # photos fill the missing bells
+    for rounds in (S.LIGHTHOUSE_ROUNDS, S.PHOTO_ROUNDS):                        # each pattern comes twice
+        assert all(rounds[i] == rounds[i + 1] for i in range(0, len(rounds), S.REPEAT))
     owls = S.make_stage("owls")
+    assert all((c.beat - S.COUNT_IN) % 4 == 0 for c in owls.cues if c.actor == "owl_a")  # phrases start on a bar
     a = sorted(c.beat for c in owls.cues if c.actor == "owl_a")
     b = sorted(c.beat for c in owls.cues if c.actor == "owl_b")
     for x, y, n in zip(a, b, owls.notes):

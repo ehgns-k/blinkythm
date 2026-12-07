@@ -1,6 +1,6 @@
 """Import the music listed in assets/music/music.json from a folder of source WAV files.
 
-    python tools/import_music.py SOURCE_DIR
+    python tools/import_music.py SOURCE_DIR [ROLE ...]
 
 For each role in the manifest this
   - reads SOURCE_DIR/<source>,
@@ -8,7 +8,7 @@ For each role in the manifest this
     and checks that the tempo does not drift between the two halves of the song,
   - evens out loudness (RMS) per kind and keeps the peak below clipping,
   - writes assets/music/<role>.ogg (needs ffmpeg with libvorbis on PATH),
-and stores the measured values back in the manifest. To use another song for a role, change its
+and stores the measured values back in the manifest. With ROLE names, only those roles are imported. To use another song for a role, change its
 "source" and run the script again. A role with "bpm_locked": true keeps the tempo written in the manifest.
 """
 import json
@@ -159,7 +159,10 @@ def main(argv):
     src_dir = argv[1]
     with open(MANIFEST, encoding="utf-8") as f:
         manifest = json.load(f)
+    only = set(argv[2:])
     for role, info in manifest["roles"].items():
+        if only and role not in only:
+            continue
         if info["kind"] == "loop":               # made by make_assets.py, not imported
             continue
         y = load(os.path.join(src_dir, info["source"]))

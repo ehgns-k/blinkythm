@@ -12,7 +12,8 @@ LABEL = {PERFECT: "Perfect", GOOD: "Good", OK: "Close", MISS: "Miss"}
 # Judgement windows (seconds, +/- around the note).
 # A 30 fps webcam has 33 ms between frames, and people vary a lot when timing a blink on purpose,
 # so the windows are much wider than in a keyboard rhythm game. Slow cameras get extra slack.
-WINDOWS = {PERFECT: 0.070, GOOD: 0.130, OK: 0.200}
+# Notes are at least 0.45 s apart; where two windows overlap, a blink goes to the nearer note.
+WINDOWS = {PERFECT: 0.090, GOOD: 0.170, OK: 0.260}
 # Blink events arrive a few frames after the eye starts closing, so a miss is only final after this delay.
 MISS_GRACE = 0.18
 
